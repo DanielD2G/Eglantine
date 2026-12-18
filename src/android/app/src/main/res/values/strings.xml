@@ -428,6 +428,8 @@
     <string name="game_folders">Game folders</string>
     <string name="deep_scan">Deep scan</string>
     <string name="add_game_folder">Add game folder</string>
+    <string name="open_file">Open file</string>
+    <string name="loose_dump_all_files_access">Allow All files access so extracted games (exefs/romfs folders) in your game folders can be opened</string>
     <string name="folder_already_added">This folder was already added!</string>
     <string name="game_folder_properties">Game folder properties</string>
     <plurals name="saves_import_failed">
