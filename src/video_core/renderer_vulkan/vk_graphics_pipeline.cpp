@@ -39,8 +39,6 @@
 
 #if defined(__clang__) && defined(NDEBUG)
 #define LAMBDA_FORCEINLINE __attribute__((always_inline))
-#elif defined(_MSC_VER) && defined(NDEBUG)
-#define LAMBDA_FORCEINLINE [[msvc::forceinline]]
 #else
 #define LAMBDA_FORCEINLINE
 #endif

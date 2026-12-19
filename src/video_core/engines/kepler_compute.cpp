@@ -28,9 +28,6 @@
 #include "video_core/game_dlss_status.h"
 #include "video_core/memory_manager.h"
 #include "video_core/native_query_trace.h"
-#ifdef ARCHITECTURE_x86_64
-#include "video_core/macro_turing_jit.h"
-#endif
 #include "video_core/rasterizer_interface.h"
 #include "video_core/textures/decoders.h"
 
@@ -180,32 +177,6 @@ bool KeplerCompute::ProcessNativeMethod(Core::System& system, u32 method, u32 ar
             CallMethod(system, address, value, true);
             return true;
         };
-#ifdef ARCHITECTURE_x86_64
-        // Compiled macro code, as for 3D macros (macro_turing_jit.h); EDEN_NX2_MME_JIT=0 off.
-        static const bool use_jit = [] {
-            const char* value = std::getenv("EDEN_NX2_MME_JIT");
-            return value == nullptr || value[0] != '0';
-        }();
-        if (use_jit && !watched) {
-            if (!native_macro->native_jit) {
-                native_macro->native_jit = std::make_shared<TuringMacroJit>();
-            }
-            native_macro->native_jit->Prepare(native_macro->native_code,
-                                              native_macro->native_code_generation);
-            const auto result = native_macro->native_jit->Execute(
-                start, native_parameters,
-                std::span<u32>{*native_macro->native_interpreter.active_dram},
-                [&](u32 address) { return address < native_registers.size() ? native_registers[address] : 0U; },
-                emit);
-            if (!result.success) {
-                native_macro->native_execution_failed = true;
-                LOG_ERROR(HW_GPU, "Native MME (JIT) failed: compute start={:#x}, consumed={}/{}, error={}",
-                          start, result.consumed, native_parameters.size(), result.error);
-            }
-            native_parameters.clear();
-            return true;
-        }
-#endif
         // Repeated calls replay their writes, as for 3D macros (macro_memo.h).
         static const bool use_memo = [] {
             const char* value = std::getenv("EDEN_NX2_MME_MEMO");
@@ -1320,40 +1291,7 @@ void KeplerCompute::FrontCallMultiMethod(Core::System& system, VideoCommon::GpuS
 
 void KeplerCompute::FrontRunMacro(Core::System& system, VideoCommon::GpuSplit& split,
                                   FrontState& fs) {
-#ifdef ARCHITECTURE_x86_64
-    const auto positions = FrontMacroPositions(fs);
-    const u32 start = positions[((*fs.executing_macro - 0xe00) / 2) % positions.size()];
     fs.executing_macro.reset();
-    auto& macro = FrontMacroEngine(fs);
-    if (native_data_ram) {
-        macro.native_interpreter.active_dram = native_data_ram;
-    }
-    VideoCommon::Nx2Profile::Scope profile_scope{VideoCommon::Nx2Profile::Zone::Macro};
-    if (!macro.native_jit) {
-        macro.native_jit = std::make_shared<TuringMacroJit>();
-    }
-    macro.native_jit->Prepare(macro.native_code, macro.native_code_generation);
-    const auto result = macro.native_jit->Execute(
-        start, fs.parameters, std::span<u32>{*macro.native_interpreter.active_dram},
-        [&fs](u32 address) {
-            return address < fs.registers.size() ? fs.registers[address] : 0U;
-        },
-        [&](u32 address, u32 value) {
-            if (address >= 0xe00) {
-                return false;
-            }
-            FrontApply(fs, address, value);
-            split.MacroWrite(this, address, value);
-            return true;
-        });
-    if (!result.success) {
-        macro.native_execution_failed = true;
-        LOG_ERROR(HW_GPU, "Native MME (JIT, split front) failed: compute start={:#x}, consumed={}, error={}",
-                  start, result.consumed, result.error);
-    }
-#else
-    fs.executing_macro.reset();
-#endif
     fs.parameters.clear();
 }
 

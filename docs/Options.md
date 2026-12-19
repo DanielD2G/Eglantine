@@ -62,8 +62,6 @@ These options control executables and build flavors.
 
 - `ENABLE_LSFG` (ON) Enable frame generation (Lossless Scaling's LSFG and the built-in FSR 3 style frame generation)
 - `ENABLE_RESHADE` (ON) Enable ReShade FX post-processing effects
-- `ENABLE_NVIDIA_DLSS` (ON for Windows on x86-64, MSVC or MinGW) Enable NVIDIA DLSS through NVIDIA Streamline, whose libraries are loaded at run time from the user's PC
-  - `EGLANTINE_STREAMLINE_SDK` (path, empty) Streamline SDK directory for its headers; empty downloads them
 
 ### Retired Options
 

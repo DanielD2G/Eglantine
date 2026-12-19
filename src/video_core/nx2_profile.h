@@ -133,22 +133,14 @@ public:
     Scope& operator=(const Scope&) = delete;
 
 private:
-#ifdef _MSC_VER
-    __declspec(noinline)
-#else
     __attribute__((noinline))
-#endif
     void Begin() {
         parent_child_ns = t_data.child_ns;
         t_data.child_ns = 0;
         start = Now();
     }
 
-#ifdef _MSC_VER
-    __declspec(noinline)
-#else
     __attribute__((noinline))
-#endif
     void End() {
         const u64 elapsed = Now() - start;
         auto& data = t_data;

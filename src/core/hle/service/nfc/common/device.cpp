@@ -6,16 +6,8 @@
 
 #include "core/hle/service/glue/time/static.h"
 #include "core/hle/service/psc/time/steady_clock.h"
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable : 4701) // Potentially uninitialized local variable 'result' used
-#endif
 
 #include <boost/crc.hpp>
-
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif
 
 #include <fmt/ranges.h>
 

@@ -15,11 +15,7 @@
 #include "video_core/surface.h"
 #include "video_core/textures/decoders.h"
 
-#ifdef _MSC_VER
-#define FORCE_INLINE __forceinline
-#else
 #define FORCE_INLINE inline __attribute__((always_inline))
-#endif
 
 namespace Tegra::Engines::Blitter {
 

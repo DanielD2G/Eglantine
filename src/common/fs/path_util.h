@@ -34,7 +34,6 @@ enum class EdenPath {
     ShaderDir,      // Where shader caches are stored (Eglantine's own, apart from Eden's).
     TASDir,         // Where TAS scripts are stored.
     IconsDir,       // Where Icons for Windows shortcuts are stored.
-    StreamlineDir,  // Where the user-supplied NVIDIA Streamline loader is stored.
 };
 
 // migration/compat dirs

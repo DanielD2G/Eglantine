@@ -8,10 +8,6 @@
 #include <tuple>
 #include <stdint.h>
 
-#if defined(ARCHITECTURE_x86_64)
-#include <immintrin.h>
-#endif
-
 extern "C" {
 #if defined(__GNUC__) || defined(__clang__)
 #pragma GCC diagnostic push
@@ -38,28 +34,13 @@ extern "C" {
 #include "video_core/memory_manager.h"
 #include "video_core/textures/decoders.h"
 
-#if defined(ARCHITECTURE_x86_64)
-#include "common/cpu_features.h"
-#endif
-
-#if defined(ARCHITECTURE_x86_64) \
-    && (defined(_MSC_VER) \
-    || (defined(__GNUC__) && defined(__SSE4_1__)) \
-    || (defined(__clang__) && defined(__SSE4_1__)))
-#define COMPILED_HAS_SSE41 1
-#else
 #define COMPILED_HAS_SSE41 0
-#endif
 
 namespace Tegra::Host1x {
 namespace {
 
 static bool HasSSE41() {
-#ifdef ARCHITECTURE_x86_64
-    return Common::g_cpu_caps.sse4_1;
-#else
     return false;
-#endif
 }
 
 void SwizzleSurface(std::span<u8> output, u32 out_stride, std::span<const u8> input, u32 in_stride, u32 height) noexcept {
@@ -194,154 +175,6 @@ void Vic::ReadProgressiveY8__V8U8_N420(const SlotStruct& slot, std::span<const P
 
     slot_surface.resize_destructive(out_luma_width * out_luma_height);
     if (COMPILED_HAS_SSE41 && HasSSE41() && in_luma_width % 16 == 0) {
-#if COMPILED_HAS_SSE41
-        auto const alpha_linear = u16(slot.config.planar_alpha.Value());
-        auto const alpha = _mm_slli_epi64(_mm_set1_epi64x(s64(slot.config.planar_alpha.Value())), 48);
-
-        auto const shuffle_mask = _mm_set_epi8(13, 15, 14, 12, 9, 11, 10, 8, 5, 7, 6, 4, 1, 3, 2, 0);
-        auto const sse_aligned_width = Common::AlignDown(in_luma_width, 16);
-
-        for (s32 y = 0; y < in_luma_height; y++) {
-            auto const src_luma{y * in_luma_stride};
-            auto const src_chroma{(y / 2) * in_chroma_stride};
-            auto const dst{y * out_luma_stride};
-            s32 x = 0;
-            for (; x < sse_aligned_width; x += 16) {
-                // clang-format off
-                // Prefetch next iteration's memory
-                _mm_prefetch((const char*)&luma_buffer[src_luma + x + 16], _MM_HINT_T0);
-
-                // Load 8 bytes * 2 of 8-bit luma samples
-                // luma0 = 00 00 00 00 00 00 00 00 LL LL LL LL LL LL LL LL
-                auto luma0 = _mm_loadl_epi64((__m128i*)&luma_buffer[src_luma + x + 0]);
-                auto luma1 = _mm_loadl_epi64((__m128i*)&luma_buffer[src_luma + x + 8]);
-
-                __m128i chroma;
-
-                if (planar) {
-                    _mm_prefetch((const char*)&chroma_u_buffer[src_chroma + x / 2 + 8], _MM_HINT_T0);
-                    _mm_prefetch((const char*)&chroma_v_buffer[src_chroma + x / 2 + 8], _MM_HINT_T0);
-
-                    // If Chroma is planar, we have separate U and V planes, load 8 bytes of each
-                    // chroma_u0 = 00 00 00 00 00 00 00 00 UU UU UU UU UU UU UU UU
-                    // chroma_v0 = 00 00 00 00 00 00 00 00 VV VV VV VV VV VV VV VV
-                    auto chroma_u0 = _mm_loadl_epi64((__m128i*)&chroma_u_buffer[src_chroma + x / 2]);
-                    auto chroma_v0 = _mm_loadl_epi64((__m128i*)&chroma_v_buffer[src_chroma + x / 2]);
-
-                    // Interleave the 8 bytes of U and V into a single 16 byte reg
-                    // chroma = VV UU VV UU VV UU VV UU VV UU VV UU VV UU VV UU
-                    chroma = _mm_unpacklo_epi8(chroma_u0, chroma_v0);
-                } else {
-                    _mm_prefetch((const char*)&chroma_u_buffer[src_chroma + x / 2 + 8], _MM_HINT_T0);
-
-                    // Chroma is already interleaved in semiplanar format, just load 16 bytes
-                    // chroma = VV UU VV UU VV UU VV UU VV UU VV UU VV UU VV UU
-                    chroma = _mm_load_si128((__m128i*)&chroma_u_buffer[src_chroma + x]);
-                }
-
-                // Convert the low 8 bytes of 8-bit luma into 16-bit luma
-                // luma0 = [00] [00] [00] [00] [00] [00] [00] [00] [LL] [LL] [LL] [LL] [LL] [LL] [LL] [LL]
-                // ->
-                // luma0 = [00 LL] [00 LL] [00 LL] [00 LL] [00 LL] [00 LL] [00 LL] [00 LL]
-                luma0 = _mm_cvtepu8_epi16(luma0);
-                luma1 = _mm_cvtepu8_epi16(luma1);
-
-                // Treat the 8 bytes of 8-bit chroma as 16-bit channels, this allows us to take both the
-                // U and V together as one element. Using chroma twice here duplicates the values, as we
-                // take element 0 from chroma, and then element 0 from chroma again, etc. We need to
-                // duplicate chroma horitonally as chroma is half the width of luma.
-                // chroma   = [VV8 UU8] [VV7 UU7] [VV6 UU6] [VV5 UU5] [VV4 UU4] [VV3 UU3] [VV2 UU2] [VV1 UU1]
-                // ->
-                // chroma00 = [VV4 UU4] [VV4 UU4] [VV3 UU3] [VV3 UU3] [VV2 UU2] [VV2 UU2] [VV1 UU1] [VV1 UU1]
-                // chroma01 = [VV8 UU8] [VV8 UU8] [VV7 UU7] [VV7 UU7] [VV6 UU6] [VV6 UU6] [VV5 UU5] [VV5 UU5]
-                auto chroma00 = _mm_unpacklo_epi16(chroma, chroma);
-                auto chroma01 = _mm_unpackhi_epi16(chroma, chroma);
-
-                // Interleave the 16-bit luma and chroma.
-                // luma0    = [008 LL8] [007 LL7] [006 LL6] [005 LL5] [004 LL4] [003 LL3] [002 LL2] [001 LL1]
-                // chroma00 = [VV8 UU8] [VV7 UU7] [VV6 UU6] [VV5 UU5] [VV4 UU4] [VV3 UU3] [VV2 UU2] [VV1 UU1]
-                // ->
-                // yuv0     = [VV4 UU4 004 LL4] [VV3 UU3 003 LL3] [VV2 UU2 002 LL2] [VV1 UU1 001 LL1]
-                // yuv1     = [VV8 UU8 008 LL8] [VV7 UU7 007 LL7] [VV6 UU6 006 LL6] [VV5 UU5 005 LL5]
-                auto yuv0 = _mm_unpacklo_epi16(luma0, chroma00);
-                auto yuv1 = _mm_unpackhi_epi16(luma0, chroma00);
-                auto yuv2 = _mm_unpacklo_epi16(luma1, chroma01);
-                auto yuv3 = _mm_unpackhi_epi16(luma1, chroma01);
-
-                // Shuffle the luma/chroma into the channel ordering we actually want. The high byte of
-                // the luma which is now a constant 0 after converting 8-bit -> 16-bit is used as the
-                // alpha. Luma -> R, U -> G, V -> B, 0 -> A
-                // yuv0 = [VV4 UU4 004 LL4] [VV3 UU3 003 LL3] [VV2 UU2 002 LL2] [VV1 UU1 001 LL1]
-                // ->
-                // yuv0 = [AA4 VV4 UU4 LL4] [AA3 VV3 UU3 LL3] [AA2 VV2 UU2 LL2] [AA1 VV1 UU1 LL1]
-                yuv0 = _mm_shuffle_epi8(yuv0, shuffle_mask);
-                yuv1 = _mm_shuffle_epi8(yuv1, shuffle_mask);
-                yuv2 = _mm_shuffle_epi8(yuv2, shuffle_mask);
-                yuv3 = _mm_shuffle_epi8(yuv3, shuffle_mask);
-
-                // Extend the 8-bit channels we have into 16-bits, as that's the target surface format.
-                // Since this turns just the low 8 bytes into 16 bytes, the second of
-                // each operation here right shifts the register by 8 to get the high pixels.
-                // yuv0  = [AA4] [VV4] [UU4] [LL4] [AA3] [VV3] [UU3] [LL3] [AA2] [VV2] [UU2] [LL2] [AA1] [VV1] [UU1] [LL1]
-                // ->
-                // yuv01 = [002 AA2] [002 VV2] [002 UU2] [002 LL2] [001 AA1] [001 VV1] [001 UU1] [001 LL1]
-                // yuv23 = [004 AA4] [004 VV4] [004 UU4] [004 LL4] [003 AA3] [003 VV3] ]003 UU3] [003 LL3]
-                auto yuv01 = _mm_cvtepu8_epi16(yuv0);
-                auto yuv23 = _mm_cvtepu8_epi16(_mm_srli_si128(yuv0, 8));
-                auto yuv45 = _mm_cvtepu8_epi16(yuv1);
-                auto yuv67 = _mm_cvtepu8_epi16(_mm_srli_si128(yuv1, 8));
-                auto yuv89 = _mm_cvtepu8_epi16(yuv2);
-                auto yuv1011 = _mm_cvtepu8_epi16(_mm_srli_si128(yuv2, 8));
-                auto yuv1213 = _mm_cvtepu8_epi16(yuv3);
-                auto yuv1415 = _mm_cvtepu8_epi16(_mm_srli_si128(yuv3, 8));
-
-                // Left-shift all 16-bit channels by 2, this is to get us into a 10-bit format instead
-                // of 8, which is the format alpha is in, as well as other blending values.
-                yuv01 = _mm_slli_epi16(yuv01, 2);
-                yuv23 = _mm_slli_epi16(yuv23, 2);
-                yuv45 = _mm_slli_epi16(yuv45, 2);
-                yuv67 = _mm_slli_epi16(yuv67, 2);
-                yuv89 = _mm_slli_epi16(yuv89, 2);
-                yuv1011 = _mm_slli_epi16(yuv1011, 2);
-                yuv1213 = _mm_slli_epi16(yuv1213, 2);
-                yuv1415 = _mm_slli_epi16(yuv1415, 2);
-
-                // OR in the planar alpha, this has already been duplicated and shifted into position,
-                // and just fills in the AA channels with the actual alpha value.
-                yuv01 = _mm_or_si128(yuv01, alpha);
-                yuv23 = _mm_or_si128(yuv23, alpha);
-                yuv45 = _mm_or_si128(yuv45, alpha);
-                yuv67 = _mm_or_si128(yuv67, alpha);
-                yuv89 = _mm_or_si128(yuv89, alpha);
-                yuv1011 = _mm_or_si128(yuv1011, alpha);
-                yuv1213 = _mm_or_si128(yuv1213, alpha);
-                yuv1415 = _mm_or_si128(yuv1415, alpha);
-
-                // Store out the pixels. One pixel is now 8 bytes, so each store is 2 pixels.
-                // [AA AA] [VV VV] [UU UU] [LL LL] [AA AA] [VV VV] [UU UU] [LL LL]
-                _mm_store_si128((__m128i*)&slot_surface[dst + x + 0], yuv01);
-                _mm_store_si128((__m128i*)&slot_surface[dst + x + 2], yuv23);
-                _mm_store_si128((__m128i*)&slot_surface[dst + x + 4], yuv45);
-                _mm_store_si128((__m128i*)&slot_surface[dst + x + 6], yuv67);
-                _mm_store_si128((__m128i*)&slot_surface[dst + x + 8], yuv89);
-                _mm_store_si128((__m128i*)&slot_surface[dst + x + 10], yuv1011);
-                _mm_store_si128((__m128i*)&slot_surface[dst + x + 12], yuv1213);
-                _mm_store_si128((__m128i*)&slot_surface[dst + x + 14], yuv1415);
-            }
-            for (; x < in_luma_width; x++) {
-                slot_surface[dst + x].r = u16(luma_buffer[src_luma + x] << 2);
-                // Chroma samples are duplicated horizontally and vertically.
-                if (planar) {
-                    slot_surface[dst + x].g = u16(chroma_u_buffer[src_chroma + x / 2] << 2);
-                    slot_surface[dst + x].b = u16(chroma_v_buffer[src_chroma + x / 2] << 2);
-                } else {
-                    slot_surface[dst + x].g = u16(chroma_u_buffer[src_chroma + (x & ~1) + 0] << 2);
-                    slot_surface[dst + x].b = u16(chroma_u_buffer[src_chroma + (x & ~1) + 1] << 2);
-                }
-                slot_surface[dst + x].a = alpha_linear;
-            }
-        }
-#endif
     } else {
         auto const alpha = u16(slot.config.planar_alpha.Value());
         for (size_t y = 0; y < size_t(in_luma_height); y++) {

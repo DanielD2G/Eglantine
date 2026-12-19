@@ -3,10 +3,6 @@
 
 #include "core/hle/kernel/k_spin_lock.h"
 
-#if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
-#include <immintrin.h>
-#endif
-
 namespace Kernel {
 
 namespace {
@@ -15,9 +11,7 @@ namespace {
 constexpr int SpinCount = 128;
 
 void Pause() {
-#if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
-    _mm_pause();
-#elif defined(__aarch64__)
+#if defined(__aarch64__)
     asm volatile("yield");
 #endif
 }

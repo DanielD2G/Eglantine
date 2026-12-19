@@ -25,9 +25,6 @@
 #include "video_core/nx2_profile.h"
 #include "video_core/rasterizer_interface.h"
 #include "video_core/textures/texture.h"
-#ifdef ARCHITECTURE_x86_64
-#include "video_core/macro_turing_jit.h"
-#endif
 
 namespace Tegra::Engines {
 
@@ -37,11 +34,7 @@ constexpr u32 MacroRegistersStart = 0xE00;
 Maxwell3D::Maxwell3D(MemoryManager& memory_manager_)
     : draw_manager()
     , memory_manager{memory_manager_}
-#ifdef ARCHITECTURE_x86_64
-    , macro_engine(bool(Settings::values.disable_macro_jit))
-#else
     , macro_engine(true)
-#endif
     , upload_state{memory_manager, regs.upload}
 {
     dirty.flags.flip();
@@ -372,12 +365,6 @@ void Maxwell3D::ConsumeSinkImpl(Core::System& system) {
     // CallMethod does.
     const bool skip_same = SkipSameValueWrites();
     const auto process = [&](u32 method, u32 raw, u32 value) {
-#ifdef ARCHITECTURE_x86_64
-        if (TuringMacroJit::RtDump::RecordingConfigured()) {
-            TuringMacroJit::RtDump::Record(this, method, raw, value, static_cast<u32>(control),
-                                         regs.reg_array[method], std::span{regs.reg_array}.subspan(0x200, 0x80));
-        }
-#endif
         if (!skip_same || regs.reg_array[method] != value) {
             ProcessDirtyRegisters(method, value);
         }
@@ -560,13 +547,6 @@ void Maxwell3D::CallMethod(Core::System& system, u32 method, u32 method_argument
             method_argument, static_cast<u32>(shadow_state.shadow_ram_control), is_last_call ? 1U : 0U};
     }
     const u32 argument = ProcessShadowRam(method, method_argument);
-#ifdef ARCHITECTURE_x86_64
-    if (TuringMacroJit::RtDump::RecordingConfigured()) {
-        TuringMacroJit::RtDump::Record(this, method, method_argument, argument,
-                                     static_cast<u32>(shadow_state.shadow_ram_control), regs.reg_array[method],
-                                     std::span{regs.reg_array}.subspan(0x200, 0x80));
-    }
-#endif
     // A state register written with the value it holds changes nothing: no dirty flags (they
     // would make the next draw re-check that state), no method processing. Title 1 makes ~6
     // million 3D register writes a second, ~60% of them same-value, most from macro replays.
@@ -1206,52 +1186,8 @@ void Maxwell3D::FrontCallMultiMethod(Core::System& system, VideoCommon::GpuSplit
 
 void Maxwell3D::FrontRunMacro(Core::System& system, VideoCommon::GpuSplit& split,
                               FrontState& fs) {
-#ifdef ARCHITECTURE_x86_64
-    const u32 method = fs.executing_macro;
-    fs.executing_macro = 0;
-    auto& engine = GetNativeMacroEngine();
-    const auto positions = GetNativeMacroPositions();
-    const u32 start = positions[((method - MacroRegistersStart) >> 1) % positions.size()];
-    {
-        VideoCommon::Nx2Profile::Scope profile_scope{VideoCommon::Nx2Profile::Zone::Macro};
-        engine.native_interpreter.active_dram = &native_data_ram;
-        if (!engine.native_jit) {
-            engine.native_jit = std::make_shared<TuringMacroJit>();
-        }
-        engine.native_jit->Prepare(engine.native_code, engine.native_code_generation);
-        const size_t parameter_count = fs.parameters.size();
-        const auto result = engine.native_jit->Execute(
-            start, fs.parameters, std::span<u32>{native_data_ram},
-            [&fs](u32 address) { return address < Regs::NUM_REGS ? fs.regs[address] : 0U; },
-            [&](u32 address, u32 value) {
-                if (address >= MacroRegistersStart) {
-                    return false;
-                }
-                FrontWrite(split, fs, address, value, true, true);
-                // MME_DMA_READ (into data RAM) and MME_DMA_READ_FIFOED (into the load FIFO).
-                if (address == 0x157 || address == 0x158) {
-                    FrontDmaRead(split, fs, address, value);
-                }
-                return true;
-            });
-        if (!result.success) {
-            engine.native_execution_failed = true;
-            LOG_ERROR(HW_GPU, "Native MME (JIT, split front) failed: start={:#x}, consumed={}/{}, error={}",
-                      start, result.consumed, parameter_count, result.error);
-        }
-    }
-    fs.parameters.clear();
-    if (fs.draw_pending) {
-        fs.draw_pending = false;
-        split.Defer([this, system_ptr = &system] { FinishFrontMacro(*system_ptr); });
-    }
-    if (FrontVerifyEnabled() && (++fs.calls & 4095) == 0) [[unlikely]] {
-        FrontVerify(split, fs);
-    }
-#else
     fs.executing_macro = 0;
     fs.parameters.clear();
-#endif
 }
 
 void Maxwell3D::FrontDmaRead(VideoCommon::GpuSplit& split, FrontState& fs, u32 method,

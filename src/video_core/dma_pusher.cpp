@@ -29,9 +29,6 @@
 #include "video_core/memory_manager.h"
 #include "video_core/nx2.h"
 #include "video_core/rasterizer_interface.h"
-#ifdef ARCHITECTURE_x86_64
-#include "video_core/macro_turing_jit.h"
-#endif
 
 namespace Tegra {
 
@@ -53,13 +50,8 @@ std::atomic<u64> next_submit_id{};
 const std::filesystem::path& Directory() noexcept {
     static const auto directory = []() noexcept {
         try {
-#ifdef _WIN32
-            const auto* value = _wgetenv(L"EDEN_NX2_GPFIFO_DUMP");
-            const auto path = value ? std::filesystem::path{value} : std::filesystem::path{};
-#else
             const auto* value = std::getenv("EDEN_NX2_GPFIFO_DUMP");
             const auto path = value ? std::filesystem::u8path(value) : std::filesystem::path{};
-#endif
             std::error_code error;
             return !path.empty() && std::filesystem::is_directory(path, error)
                        ? path : std::filesystem::path{};
@@ -184,11 +176,7 @@ void Flush(const char* reason) noexcept try {
     auto& store = Storage();
     std::scoped_lock lock{store.mutex};
     if (finished.exchange(true)) return;
-#ifdef _WIN32
-    std::FILE* file = _wfopen(path.c_str(), L"wx");
-#else
     std::FILE* file = std::fopen(path.c_str(), "wx");
-#endif
     if (!file) return;
     std::fprintf(file, "GPFIFO_CAPTURE version=1 reason=%s max_bytes=%zu max_records=%zu max_record_bytes=%zu max_entries=%zu max_words=%zu\n",
                  reason, MaxBytes, MaxRecords, MaxRecordBytes, MaxEntries, MaxWords);
@@ -210,111 +198,6 @@ void Flush(const char* reason) noexcept try {
 }
 
 }
-
-#ifdef ARCHITECTURE_x86_64
-namespace {
-
-constexpr u32 NativeBindMethod = offsetof(Engines::Maxwell3D::Regs, load_mme.start_address) / sizeof(u32);
-
-struct BindPacketTrace {
-    const DmaPusher* owner{};
-    bool has_header{};
-    u32 header{};
-    GPUVAddr header_address{};
-    u64 header_word_offset{};
-    u64 entry_raw{};
-    std::size_t entry_index{}, entry_size{}, word_offset{}, words_first{}, words_count{};
-    std::array<u32, 17> words{};
-};
-
-std::atomic<bool> bind_packet_captured{};
-
-BindPacketTrace* GetBindPacketTrace(const DmaPusher& pusher) {
-    if (TuringMacroJit::RtDump::Directory().empty() ||
-        bind_packet_captured.load(std::memory_order_relaxed)) return nullptr;
-    static thread_local std::array<BindPacketTrace, 32> traces{};
-    static thread_local std::size_t next{};
-    for (auto& trace : traces) {
-        if (trace.owner == &pusher) return &trace;
-    }
-    auto& trace = traces[next++ % traces.size()];
-    trace = {};
-    trace.owner = &pusher;
-    return &trace;
-}
-
-void TraceBindPacket(const DmaPusher& pusher, std::span<const CommandHeader> commands,
-                     std::size_t index, std::size_t word_offset) {
-    auto* trace = GetBindPacketTrace(pusher);
-    if (!trace) return;
-    trace->entry_index = pusher.dma_pushbuffer_subindex;
-    trace->entry_raw = 0;
-    trace->entry_size = 0;
-    if (!pusher.dma_pushbuffer.empty()) {
-        const auto& entries = pusher.dma_pushbuffer.front().command_lists;
-        if (trace->entry_index < entries.size()) {
-            trace->entry_raw = entries[trace->entry_index].raw;
-            trace->entry_size = entries[trace->entry_index].size;
-        }
-    }
-    trace->word_offset = word_offset + index;
-    const std::size_t first = index > 8 ? index - 8 : 0;
-    trace->words_first = word_offset + first;
-    trace->words_count = (std::min)(trace->words.size(), commands.size() - first);
-    for (std::size_t i = 0; i < trace->words_count; ++i) trace->words[i] = commands[first + i].argument;
-    if (pusher.dma_state.method_count == 0) {
-        trace->has_header = true;
-        trace->header = commands[index].argument;
-        trace->header_address = pusher.dma_state.dma_get;
-        trace->header_word_offset = trace->word_offset;
-    }
-}
-
-bool DumpInvalidNativeBind(DmaPusher& pusher, u32 pointer, std::size_t positions_size,
-                            std::span<const u32> arguments) noexcept try {
-    const std::size_t available = pointer < positions_size ? positions_size - pointer : 0;
-    if (arguments.size() > available) GpfifoCapture::Flush("native-bind-outside-positions-span");
-    auto* trace = GetBindPacketTrace(pusher);
-    if (!trace) return false;
-    if (arguments.size() <= available || bind_packet_captured.exchange(true)) return false;
-    const auto path = TuringMacroJit::RtDump::Directory() / "yoshi-mme-bind.txt";
-    const auto& state = pusher.dma_state;
-#ifdef _WIN32
-    std::FILE* file = _wfopen(path.c_str(), L"wx");
-#else
-    std::FILE* file = std::fopen(path.c_str(), "wx");
-#endif
-    if (file) {
-        std::fprintf(file, "pointer=%u positions_size=%zu first_invalid_argument=%zu raw_argument=%08x arguments=%zu\n",
-                     pointer, positions_size, available, arguments[available], arguments.size());
-        std::fprintf(file, "channel=%u method=%x subchannel=%u remaining=%u non_incrementing=%u last_call=%u dma_get=%llx dma_word_offset=%llu\n",
-                     pusher.channel_state.bind_id, state.method, state.subchannel, state.method_count,
-                     state.non_incrementing ? 1U : 0U, state.is_last_call ? 1U : 0U,
-                     static_cast<unsigned long long>(state.dma_get), static_cast<unsigned long long>(state.dma_word_offset));
-        std::fprintf(file, "entry_index=%zu entry_raw=%016llx entry_size=%zu input_word_offset=%zu header_known=%u header=%08x header_entry_address=%llx header_word_offset=%llu\n",
-                     trace->entry_index, static_cast<unsigned long long>(trace->entry_raw), trace->entry_size,
-                     trace->word_offset, trace->has_header ? 1U : 0U, trace->header,
-                     static_cast<unsigned long long>(trace->header_address), static_cast<unsigned long long>(trace->header_word_offset));
-        std::fprintf(file, "parsed_words_first=%zu parsed_words_count=%zu\n", trace->words_first, trace->words_count);
-        for (std::size_t i = 0; i < trace->words_count; ++i) {
-            std::fprintf(file, "%zu %08x\n", trace->words_first + i, trace->words[i]);
-        }
-        const std::size_t first = available > 8 ? available - 8 : 0;
-        const std::size_t count = std::min<std::size_t>(17, arguments.size() - first);
-        std::fprintf(file, "argument_words_first=%zu argument_words_count=%zu\n", first, count);
-        for (std::size_t i = 0; i < count; ++i) {
-            std::fprintf(file, "%zu %08x\n", first + i, arguments[first + i]);
-        }
-        std::fclose(file);
-    }
-    pusher.DumpCurrentEntry("native macro bind outside positions span");
-    return true;
-} catch (...) {
-    return false;
-}
-
-} // namespace
-#endif
 
 DmaPusher::DmaPusher(Core::System& system_, MemoryManager& memory_manager_, Control::ChannelState& channel_state_)
     : system{system_}
@@ -625,9 +508,6 @@ static const bool g_record_parsed_entries = std::getenv("EDEN_NX2_PB_CHECK") != 
 
 size_t DmaPusher::ProcessCommands(std::span<const CommandHeader> commands, size_t word_offset) {
     RecordCapture("execute-begin", commands, word_offset);
-#ifdef ARCHITECTURE_x86_64
-    const bool trace_bind = !TuringMacroJit::RtDump::Directory().empty();
-#endif
     for (size_t index = 0; index < commands.size();) {
         // Discard the rest of a command block that was rejected (illegal method). The block's
         // declared count still tells where the next header starts, so the stream stays aligned
@@ -639,11 +519,6 @@ size_t DmaPusher::ProcessCommands(std::span<const CommandHeader> commands, size_
             dma_state.skip_words -= skip;
             continue;
         }
-#ifdef ARCHITECTURE_x86_64
-        if (trace_bind) {
-            TraceBindPacket(*this, commands, index, word_offset);
-        }
-#endif
         // Data word of methods command
         if (dma_state.method_count && dma_state.non_incrementing) {
             auto const& command_header = commands[index]; //must ref (MUltiMethod re)
@@ -873,16 +748,6 @@ void DmaPusher::CallMethod(u32 argument) {
             VideoCommon::Nx2Profile::Scope method_scope{VideoCommon::Nx2Profile::Zone::Method};
             subchannel->ConsumeSink(system);
             subchannel->current_dma_segment = dma_state.dma_get + dma_state.dma_word_offset;
-#ifdef ARCHITECTURE_x86_64
-            if (dma_state.method == NativeBindMethod &&
-                subchannel_type[dma_state.subchannel] == Engines::EngineTypes::Maxwell3D) {
-                auto& maxwell3d = *static_cast<Engines::Maxwell3D*>(subchannel);
-                if (maxwell3d.GetNativeMacroEngine().native_turing) {
-                    DumpInvalidNativeBind(*this, maxwell3d.regs.load_mme.start_address_ptr,
-                                          maxwell3d.GetNativeMacroPositions().size(), {&argument, 1});
-                }
-            }
-#endif
             subchannel->CallMethod(system, dma_state.method, argument, dma_state.is_last_call);
         }
     }
@@ -939,16 +804,6 @@ void DmaPusher::CallMultiMethod(const u32* base_start, u32 num_methods) {
         VideoCommon::Nx2Profile::Scope method_scope{VideoCommon::Nx2Profile::Zone::Method};
         subchannel->ConsumeSink(system);
         subchannel->current_dma_segment = dma_state.dma_get + dma_state.dma_word_offset;
-#ifdef ARCHITECTURE_x86_64
-        if (dma_state.method == NativeBindMethod &&
-            subchannel_type[dma_state.subchannel] == Engines::EngineTypes::Maxwell3D) {
-            auto& maxwell3d = *static_cast<Engines::Maxwell3D*>(subchannel);
-            if (maxwell3d.GetNativeMacroEngine().native_turing) {
-                DumpInvalidNativeBind(*this, maxwell3d.regs.load_mme.start_address_ptr,
-                                      maxwell3d.GetNativeMacroPositions().size(), {base_start, num_methods});
-            }
-        }
-#endif
         subchannel->CallMultiMethod(system, dma_state.method, base_start, num_methods, dma_state.method_count);
     }
 }

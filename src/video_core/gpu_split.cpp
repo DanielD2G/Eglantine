@@ -6,15 +6,6 @@
 #include <thread>
 #include <utility>
 
-#ifdef _MSC_VER
-#include <intrin.h>
-#endif
-#ifdef _WIN32
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#endif
 #include <cstdio>
 
 #include "common/logging.h"
@@ -31,11 +22,7 @@ namespace VideoCommon {
 namespace {
 
 void Pause() {
-#if defined(_MSC_VER) && (defined(_M_X64) || defined(_M_IX86))
-    _mm_pause();
-#elif defined(__x86_64__) || defined(__i386__)
-    __builtin_ia32_pause();
-#elif defined(__aarch64__)
+#if defined(__aarch64__)
     asm volatile("yield");
 #else
     std::this_thread::yield();
@@ -48,39 +35,7 @@ std::atomic<bool> g_back_busy{};
 } // Anonymous namespace
 
 void GpuSplit::CheckOwner(const char* where) {
-#ifdef _WIN32
-    if (!g_back_busy.load(std::memory_order_acquire)) {
-        return;
-    }
-    const DWORD thread = GetCurrentThreadId();
-    if (thread == g_back_thread_id.load(std::memory_order_relaxed)) {
-        return;
-    }
-    static std::atomic<u32> reports{};
-    if (reports.fetch_add(1) >= 12) {
-        return;
-    }
-    std::fprintf(stderr, "GPU split owner check: %s on thread %lu while the back runs\n", where,
-                 thread);
-    void* frames[40];
-    const USHORT count = RtlCaptureStackBackTrace(1, 40, frames, nullptr);
-    for (USHORT i = 0; i < count; ++i) {
-        HMODULE module{};
-        char name[MAX_PATH] = "?";
-        if (GetModuleHandleExA(GET_MODULE_HANDLE_EX_FLAG_FROM_ADDRESS |
-                                   GET_MODULE_HANDLE_EX_FLAG_UNCHANGED_REFCOUNT,
-                               static_cast<LPCSTR>(frames[i]), &module)) {
-            GetModuleFileNameA(module, name, sizeof(name));
-        }
-        const char* base_name = std::strrchr(name, '\\');
-        std::fprintf(stderr, "  frame %s+%#llx\n", base_name ? base_name + 1 : name,
-                     static_cast<unsigned long long>(reinterpret_cast<uintptr_t>(frames[i]) -
-                                                     reinterpret_cast<uintptr_t>(module)));
-    }
-    std::fflush(stderr);
-#else
     (void)where;
-#endif
 }
 
 GpuSplit GpuSplit::instance;
@@ -138,11 +93,6 @@ void GpuSplit::MaybeStart(Core::System& system_) {
     ring = std::make_unique<u64[]>(RingWords);
     back_thread = std::jthread([this](std::stop_token stop_token) { BackLoop(stop_token); });
     active = true;
-#ifdef ARCHITECTURE_x86_64
-    // Front macros run compiled (macro_turing_jit.h) only.
-    const char* jit = std::getenv("EDEN_NX2_MME_JIT");
-    front_macros = mode == '2' && (jit == nullptr || jit[0] != '0');
-#endif
     LOG_INFO(HW_GPU, "GPU thread split: engine methods run on a second thread{}",
              front_macros ? ", macros on the first" : "");
 }
@@ -400,9 +350,6 @@ void GpuSplit::BackLoop(std::stop_token stop_token) {
     Common::SetCurrentThreadPriority(Common::ThreadPriority::Critical);
     Common::SetCurrentThreadToPerformanceCores();
     system->RegisterHostThread();
-#ifdef _WIN32
-    g_back_thread_id.store(GetCurrentThreadId(), std::memory_order_relaxed);
-#endif
     u64 read_position = 0;
     while (!stop_token.stop_requested()) {
         Nx2Profile::Report("GPU back thread");

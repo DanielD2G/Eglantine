@@ -1802,13 +1802,7 @@ Errno BSD_USA::BindImpl(s32 fd, std::span<const u8> addr) {
 
 std::optional<Errno> BSD_USA::ConnectImpl(HLERequestContext& ctx, s32 fd,
                                           std::span<const u8> addr) {
-#ifdef _WIN32
-    // WSAPoll before Windows 10 2004 reports no failed connection, which SO_ERROR alone then
-    // tells: a blocking connect looks at it again every so often.
-    constexpr auto recheck_interval = std::chrono::milliseconds{500};
-#else
     constexpr auto recheck_interval = std::chrono::milliseconds::zero();
-#endif
 
     // A connect retried after waiting goes on with the connection it started, while its
     // descriptor has not closed since.

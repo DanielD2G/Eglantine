@@ -50,33 +50,7 @@ VkCommandBuffer CommandPool::Commit() {
     const auto sub_index = index % COMMAND_BUFFER_POOL_SIZE;
     Pool& pool = pools[pool_index];
     const VkCommandBuffer cmdbuf = pool.cmdbufs[sub_index];
-#ifdef _WIN32
-    // Reuse driver recording memory between periodic releases. Releasing on every Begin made
-    // the driver allocate it again each time; never releasing retained large recordings.
-    static const unsigned release_interval = [] {
-        const char* value = std::getenv("EDEN_NX2_COMMAND_POOL_RELEASE");
-        if (value != nullptr && value[0] == '0') {
-            return 0u;
-        }
-        const char* interval = std::getenv("EDEN_NX2_COMMAND_POOL_RELEASE_INTERVAL");
-        return interval ? static_cast<unsigned>(std::clamp(std::strtoul(interval, nullptr, 10),
-                                                           1UL, 64UL)) : 8u;
-    }();
-    if (Tegra::g_nx2_ampere.load(std::memory_order_relaxed)) {
-        if (pressure_check++ % 32 == 0) {
-            const u64 free_commit = Common::GetAvailableCommitMemory();
-            commit_pressure = free_commit != 0 && free_commit < (u64{4} << 30);
-        }
-    }
-    if (Tegra::g_nx2_ampere.load(std::memory_order_relaxed) &&
-        ShouldReleaseCommandMemory(pool.uses[sub_index], release_interval, commit_pressure)) {
-        const auto& dld = device.GetDispatchLoader();
-        vk::Check(dld.vkResetCommandBuffer(cmdbuf, VK_COMMAND_BUFFER_RESET_RELEASE_RESOURCES_BIT));
-        if (sub_index == 0 && dld.vkTrimCommandPool) {
-            dld.vkTrimCommandPool(*device.GetLogical(), *pool.handle, 0);
-        }
-    }
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
     // MoltenVK records commands into host memory and keeps a reset buffer's command objects in
     // per-type pools for the next recording. Releasing them and trimming the pool emptied those
     // pools, so the Vulkan worker allocated every command again: the reset, trim and allocations

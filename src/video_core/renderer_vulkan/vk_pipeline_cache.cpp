@@ -82,11 +82,7 @@ constexpr size_t VULKAN_CACHE_FLUSH_MIN_SECONDS = 30;
 constexpr std::array<char, 8> VULKAN_CACHE_MAGIC_NUMBER{'e', 'g', 'l', 'n', 'v', 'k', 'c', 'h'};
 
 constexpr bool IsAmdProprietaryWindows(VkDriverId driver_id) {
-#ifdef _WIN32
-    return driver_id == VK_DRIVER_ID_AMD_PROPRIETARY;
-#else
     return false;
-#endif
 }
 
 template <typename Container>
@@ -2028,36 +2024,6 @@ std::shared_ptr<ReusableShaders> PipelineCache::BuildGraphicsShaders(
             layer_source_program = &programs[index];
         }
     }
-
-#ifdef _WIN32
-    // AMD's Windows driver can crash when a geometry shader exports all generic locations.
-    if (device.GetDriverID() == VK_DRIVER_ID_AMD_PROPRIETARY && !key.xfb_enabled) {
-        constexpr size_t geometry_index = static_cast<size_t>(Maxwell::ShaderType::Geometry);
-        constexpr size_t fragment_index = static_cast<size_t>(Maxwell::ShaderType::Pixel);
-        if (key.unique_hashes[geometry_index] != 0 &&
-            key.unique_hashes[fragment_index] != 0) {
-            auto& geometry = programs[geometry_index];
-            const auto& fragment = programs[fragment_index];
-            size_t generic_outputs{};
-            for (size_t index = 0; index < Shader::IR::NUM_GENERICS; ++index) {
-                generic_outputs += geometry.info.stores.Generic(index) ? 1 : 0;
-            }
-            if (generic_outputs == Shader::IR::NUM_GENERICS &&
-                !geometry.info.stores.Legacy() && !fragment.info.loads.Legacy()) {
-                for (size_t index = 0; index < Shader::IR::NUM_GENERICS; ++index) {
-                    if (fragment.info.loads.Generic(index)) {
-                        continue;
-                    }
-                    for (size_t component = 0; component < 4; ++component) {
-                        geometry.info.stores.Set(Shader::IR::Attribute::Generic0X + index * 4 +
-                                                     component,
-                                                 false);
-                    }
-                }
-            }
-        }
-    }
-#endif
 
     // Task and mesh pipelines need VK_EXT_mesh_shader, and their draws are skipped without it.
     // Don't build one anyway: MoltenVK reads the vertex input state such a pipeline leaves null.
