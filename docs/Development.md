@@ -81,8 +81,6 @@ Copy this to `.vscode/settings.json`, get CMake tools and it should be ready to 
 }
 ```
 
-You may additionally need the `Qt Extension Pack` extension if building Qt.
-
 # Build speedup
 
 If you have an HDD, use ramdisk (build in RAM), approximately you need 4GB for a full build with debug symbols:

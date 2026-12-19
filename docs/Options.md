@@ -2,13 +2,9 @@
 
 To change these options, add `-DOPTION_NAME=NEWVALUE` to the command line.
 
-- On Qt Creator, go to Project -> Current Configuration
-
 Notes:
 
-- Defaults are marked per-platform.
-- "Non-UNIX" just means Windows/MSVC and Android (yes, macOS is UNIX
-- Android generally doesn't need to change anything; if you do, go to `src/android/app/build.gradle.kts`
+- Android is the only target. The defaults it builds with are set in `src/android/app/build.gradle.kts`; pass more with `-PYUZU_ANDROID_ARGS="-D..."`
 - To set a boolean variable to on, use `ON` for the value; to turn it off, use `OFF`
 - If a variable is mentioned as being e.g. "ON" for a specific platform(s), that means it is defaulted to OFF on others
 - TYPE is always boolean unless otherwise specified
@@ -45,12 +41,8 @@ These options control dependencies.
   - With MSVC it is full LTO (`/GL`), which is slow to link
 - `USE_FASTER_LINKER` (OFF) Check if a faster linker is available
   - Not recommended outside of Linux
-- `YUZU_INSTALL_UDEV_RULES` (OFF) Install udev rules to enable hidraw access
-  - Needed for gyroscopes
-  - Only available on Linux
 - `ENABLE_DEBUG_TOOLS` (OFF) Enables debugging and development tools, see [tools](../tools/README.md).
 - `ENABLE_WERROR` (ON) Enables warnings as errors (-Werror).
-- `YUZU_CRASH_DUMPS` (OFF, Windows and Linux only) Compile crash dump (Minidump) support
 - `YUZU_BUILD_PRESET` (string, `custom`; GCC and clang) CPU tuning preset: `custom`, `generic`, `v3`, `zen2`, `zen4` or `native` on x86-64; `custom`, `generic`, `optimized`, `armv9` or `native` on arm64
   - The x86-64 release builds use `v3` (AVX2, BMI2, FMA). With `v3`, `zen2` or `zen4` the programs check the CPU before anything else runs and quit with a message on one without AVX2 (`src/common/x64/cpu_requirements.cpp`); `custom` sets no `-march`, so a build runs on older CPUs too (MinGW builds still need SSE4.1).
 
@@ -60,9 +52,6 @@ These options control executables and build flavors.
 
 - `YUZU_LEGACY` (OFF): Apply patches to improve compatibility on some older GPUs at the cost of performance
 - `NIGHTLY_BUILD` (OFF): This is only used by CI. Do not use this unless you're making your own distribution and know what you're doing.
-- `YUZU_STATIC_BUILD` (OFF) Attempt to build using static libraries if possible
-  - Not supported on Linux
-  - Automatically set if `YUZU_USE_BUNDLED_QT` is on for non-Linux
 - `ENABLE_UPDATE_CHECKER` (OFF) Enable update checking functionality
   - `EGLANTINE_UPDATE_REPO` (notsapinho/Eglantine) GitHub repository whose releases the update checker and the news applet read (the news applet only when the user turns on System > Fetch news from GitHub)
   - `EGLANTINE_BUILD_TAG` (empty) Release tag CI publishes this build under: `build-<number>` (the release workflow's run number), or `<channel>-build-<number>`. The update checker offers newer releases of the same channel; builds without a tag never report updates
@@ -71,42 +60,12 @@ These options control executables and build flavors.
 - `YUZU_DISABLE_LLVM` (OFF) Do not attempt to link to the LLVM demangler
   - Really only useful for CI or distribution builds
 
-**Desktop only**:
-
-- `YUZU_CMD` (ON) Compile the SDL-based frontend (eden-cli)
-- `YUZU_ROOM` (ON) Compile dedicated room functionality into the main executable
-- `YUZU_ROOM_STANDALONE` (ON, needs `YUZU_ROOM`) Compile a separate executable for room functionality
-- `YUZU_STATIC_ROOM` (OFF) Compile the room executable *only* as a static, portable executable
-  - This is only usable on Alpine Linux.
-
-### Desktop
-
-The following options are desktop only.
-
-- `ENABLE_LIBUSB` (ON) Enable the use of the libusb input backend (HIGHLY RECOMMENDED)
-- `ENABLE_OPENGL` (ON) Enable the OpenGL graphics backend
-  - Unavailable on Windows/ARM64, macOS and Android
-  - You probably shouldn't turn this off.
-
 ### Graphics
 
 - `ENABLE_LSFG` (ON) Enable frame generation (Lossless Scaling's LSFG and the built-in FSR 3 style frame generation)
 - `ENABLE_RESHADE` (ON) Enable ReShade FX post-processing effects
 - `ENABLE_NVIDIA_DLSS` (ON for Windows on x86-64, MSVC or MinGW) Enable NVIDIA DLSS through NVIDIA Streamline, whose libraries are loaded at run time from the user's PC
   - `EGLANTINE_STREAMLINE_SDK` (path, empty) Streamline SDK directory for its headers; empty downloads them
-
-### Qt
-
-Also desktop-only, but apply strictly to Qt
-
-- `ENABLE_QT` (ON) Enable the Qt frontend (recommended)
-- `ENABLE_QT_TRANSLATION` (OFF) Enable translations for the Qt frontend
-- `YUZU_USE_BUNDLED_QT` (ON for MSVC) Download bundled Qt binaries
-  - Not recommended on Linux. For Windows and macOS, the provided build is statically linked.
-- `YUZU_QT_MIRROR` (string) What mirror to use for downloading the bundled Qt libraries
-- `YUZU_USE_QT_MULTIMEDIA` (OFF) Use QtMultimedia for camera support
-- `YUZU_USE_QT_WEB_ENGINE` (OFF) Use QtWebEngine for web applet implementation (requires the huge QtWebEngine dependency; not recommended)
-- `USE_DISCORD_PRESENCE` (OFF) Enables Discord Rich Presence (Qt frontend only)
 
 ### Retired Options
 

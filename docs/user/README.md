@@ -31,8 +31,6 @@ A copy of this handbook is [available online](https://github.com/notsapinho/Egla
 
 ## 3rd-party Integration
 
-- **[Configuring Steam ROM Manager](./SteamROM.md)**
-- **[Server hosting](./ServerHosting.md)**
 - **[Syncthing Guide](./SyncthingGuide.md)**
 - **[Third Party](./ThirdParty.md)**
     - **[ES-DE](./ThirdParty.md#configuring-es-de)**
@@ -41,11 +39,9 @@ A copy of this handbook is [available online](https://github.com/notsapinho/Egla
 
 ## Advanced
 
-- **[Command Line](./CommandLine.md)**
 - **[Custom Firmware](./CFW.md)**
 - **[Alter Date & Time](./AlterDateTime.md)**
 - **[How To Access Logs](./HowToAccessLogs.md)**
-- **[Gyro Controls](./GyroControls.md)**
 - **[Platforms and Architectures](./Architectures.md)**
 - **[Native Application Development](./Native.md)**
 - **[Testing](./Testing.md)**

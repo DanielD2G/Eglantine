@@ -48,21 +48,13 @@ Other games are being brought up. A full compatibility list will follow.
 
 ## Download
 
-Every change to `main` is built and published on the [Releases](https://github.com/notsapinho/Eglantine/releases) page. Day-to-day work happens on `dev`, which has no automatic builds. Every package is built with clang and profile-guided optimization (PGO). The x86_64 packages need a CPU with AVX2 (x86-64-v3: Intel Haswell from 2013, AMD Ryzen, or newer); on an older one the emulator says so and quits.
-
-| System | File | Notes |
-| --- | --- | --- |
-| Windows x64 | `eglantine-windows-x86_64.zip` | Extract and run `eglantine.exe`. |
-| Linux x86_64 / arm64 | `eglantine-linux-*.AppImage` | Self-contained; needs glibc 2.39 or newer (Ubuntu 24.04, Fedora 40, Debian 13, Arch). `chmod +x` it, then run it. |
-| Linux x86_64 / arm64 | `eglantine-linux-*.tar.gz` | Uses your system's Qt 6 and libraries. |
-
-`eden-cli` (the command-line frontend) ships next to `eglantine` in every package.
+Eglantine is built for Android on arm64 (`arm64-v8a`) only. There are no automatic builds; build the APK yourself with the [build guide](./docs/Build.md).
 
 ## Getting started
 
 You need:
 
-- A GPU with Vulkan 1.3 support and up-to-date drivers.
+- An arm64 Android device whose GPU supports Vulkan 1.3, with up-to-date drivers.
 - Your own console's keys and firmware, dumped from your own hardware. Eglantine does not include them, and they can't be shared.
 - Games you own, dumped from your own cartridges or eShop purchases.
 
@@ -74,7 +66,7 @@ The [`mods`](./mods) folder has ready-made mods for some games. Its README lists
 
 ## Building
 
-See the [General Build Guide](./docs/Build.md). On Windows, [`tools/windows/build.ps1`](./tools/windows/build.ps1) builds with MSVC and needs no administrator rights. The other development tools are described in the [tools directory](./tools).
+See the [build guide](./docs/Build.md): the APK is built with Gradle and the Android NDK, from an Apple Silicon Mac. The development tools are described in the [tools directory](./tools).
 
 ## Contributing
 

@@ -8,12 +8,9 @@ This contains documentation created by developers, build instructions, guideline
 
 ## Building
 
-- **[General Build Instructions](./Build.md)**
-  - **[Android](./build/Android.md)**
+- **[Build Instructions (Android)](./Build.md)**
 - **[Dependencies](./Deps.md)**
 - **[CMake Options](./Options.md)**
-- **[Cross Compiling](./CrossCompile.md)**
-- **[Platform-Specific Caveats](./Caveats.md)**
 - **[CPM - CMake Package Manager](./CPMUtil.md)**
 
 ## Development

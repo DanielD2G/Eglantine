@@ -75,22 +75,6 @@ RenderDoc is a free, cross platform, multi-graphics API debugger. It is an inval
 
 RenderDoc can capture Eglantine's Vulkan output when its Vulkan layer is loaded before Eglantine creates the Vulkan device. Before using RenderDoc to diagnose issues, it's always good to make sure there are no validation errors. Any errors means the behavior of the application is undefined. That said, RenderDoc can help debug validation errors if you do have them.
 
-## Usage on Windows 
-
-You can either use RenderDoc UI to launch Eglantine, or you can make Eglantine attach it internally:
-
-On Windows PowerShell:
-```powershell
-$env:ENABLE_VULKAN_RENDERDOC_CAPTURE='1'
-.\eglantine.exe
-```
-When RenderDoc is attached, Eglantine logs the default Windows capture folder:
-```text
-%LOCALAPPDATA%\Temp\RenderDoc
-```
-
-Press RenderDoc's capture hotkey, usually `F12`, to capture a frame. To stop using RenderDoc, close Eglantine and launch it again without `ENABLE_VULKAN_RENDERDOC_CAPTURE`.
-
 ## Eglantine Hotkey
 
 Eglantine also has a separate `Toggle Renderdoc Capture` hotkey behind the debug setting `renderdoc_hotkey`.
