@@ -7,6 +7,7 @@
 package org.yuzu.yuzu_emu
 
 import android.content.DialogInterface
+import android.content.pm.ApplicationInfo
 import android.net.Uri
 import android.text.Html
 import android.text.method.LinkMovementMethod
@@ -17,6 +18,7 @@ import androidx.annotation.Keep
 import androidx.core.net.toUri
 import com.google.android.material.dialog.MaterialAlertDialogBuilder
 import org.libsdl.app.SDL
+import java.io.File
 import java.lang.ref.WeakReference
 import org.yuzu.yuzu_emu.activities.EmulationActivity
 import org.yuzu.yuzu_emu.fragments.CoreErrorDialogFragment
@@ -52,12 +54,41 @@ object NativeLibrary {
 
     init {
         try {
-            System.loadLibrary("yuzu-android")
+            if (!loadDevelopmentLibrary()) {
+                System.loadLibrary("yuzu-android")
+            }
             SDL.setupJNI()
             initJvm()
         } catch (ex: UnsatisfiedLinkError) {
             error("[NativeLibrary] $ex")
         }
+    }
+
+    /**
+     * Debuggable builds only: a libyuzu-android.so that tools/android-push-native.sh pushed to
+     * the app's external files folder (dev/) replaces the APK's copy, so a native change can be
+     * tried without Gradle or a reinstall. It is ignored once an APK newer than it is installed.
+     * External storage cannot hold code that runs, so it is copied to the code cache first.
+     */
+    private fun loadDevelopmentLibrary(): Boolean {
+        val context = YuzuApplication.appContext
+        if (context.applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE == 0) {
+            return false
+        }
+        val pushed = File(context.getExternalFilesDir(null), "dev/libyuzu-android.so")
+        if (!pushed.isFile) {
+            return false
+        }
+        val installed = context.packageManager.getPackageInfo(context.packageName, 0).lastUpdateTime
+        if (pushed.lastModified() < installed) {
+            android.util.Log.w("NativeLibrary", "Ignoring ${pushed.path}: the APK is newer")
+            return false
+        }
+        val loaded = File(context.codeCacheDir, "libyuzu-android.so")
+        pushed.copyTo(loaded, overwrite = true)
+        System.load(loaded.absolutePath)
+        android.util.Log.w("NativeLibrary", "Loaded the development library ${pushed.path}")
+        return true
     }
 
     @Keep
