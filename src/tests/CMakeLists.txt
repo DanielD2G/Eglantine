@@ -27,7 +27,6 @@ add_executable(tests
     common/zstd_compression.cpp
     core/core_timing.cpp
     core/deconstructed_rom_directory.cpp
-    core/dynarmic_code_memory.cpp
     core/nx2_gpu_memory.cpp
     core/nrr.cpp
     core/page_heap.cpp
@@ -106,7 +105,6 @@ add_executable(tests
     video_core/shader_invalidation.cpp
     video_core/ampere_guarded_ulea.cpp
     video_core/ampere_compute_lowering.cpp
-    video_core/native_macro_fifo.cpp
     video_core/uniform_stream_reuse.cpp
     video_core/global_address_tracking.cpp
     video_core/nvn_storage_descriptor.cpp

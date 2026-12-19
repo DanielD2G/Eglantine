@@ -56,10 +56,7 @@ CallbackOrAccessOneWord DynarmicCP15::CompileSendOneWord(bool two, unsigned opc1
             // CP15_DATA_SYNC_BARRIER
             return Callback{
                 [](void*, std::uint32_t, std::uint32_t) -> std::uint64_t {
-#if defined(_MSC_VER) && defined(ARCHITECTURE_x86_64)
-                    _mm_mfence();
-                    _mm_lfence();
-#elif defined(_MSC_VER) && defined(ARCHITECTURE_arm64)
+#if defined(_MSC_VER) && defined(ARCHITECTURE_arm64)
                     _Memory_barrier();
 #else
                     __sync_synchronize();
@@ -72,9 +69,7 @@ CallbackOrAccessOneWord DynarmicCP15::CompileSendOneWord(bool two, unsigned opc1
             // CP15_DATA_MEMORY_BARRIER
             return Callback{
                 [](void*, std::uint32_t, std::uint32_t) -> std::uint64_t {
-#if defined(_MSC_VER) && defined(ARCHITECTURE_x86_64)
-                    _mm_mfence();
-#elif defined(_MSC_VER) && defined(ARCHITECTURE_arm64)
+#if defined(_MSC_VER) && defined(ARCHITECTURE_arm64)
                     _Memory_barrier();
 #else
                     __sync_synchronize();

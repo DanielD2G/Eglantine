@@ -40,19 +40,6 @@ struct type_from_size {
     static constexpr bool is_specialized = false;
 };
 
-#if defined(__GNUC__) && defined(__x86_64__) && !defined(__STRICT_ANSI__)
-template <>
-struct type_from_size<128> {
-    static constexpr bool is_specialized = true;
-    static constexpr size_t size = 128;
-
-    using value_type = __int128;
-    using unsigned_type = unsigned __int128;
-    using signed_type = __int128;
-    using next_size = type_from_size<256>;
-};
-#endif
-
 template <>
 struct type_from_size<64> {
     static constexpr bool is_specialized = true;

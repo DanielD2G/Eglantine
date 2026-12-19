@@ -25,9 +25,6 @@ set(BUILD_SHARED_LIBS OFF)
 set_directory_properties(PROPERTIES EXCLUDE_FROM_ALL ON)
 
 # Xbyak
-if (ARCHITECTURE_x86 OR ARCHITECTURE_x86_64)
-    AddJsonPackage(xbyak)
-endif()
 
 # enet
 AddJsonPackage(enet)
@@ -75,14 +72,8 @@ if (ARCHITECTURE_arm64 OR DYNARMIC_TESTS)
 endif()
 
 # biscuit
-if (ARCHITECTURE_riscv64)
-    AddJsonPackage(biscuit)
-endif()
 
 # Lagoon
-if (ARCHITECTURE_loongarch64)
-    AddJsonPackage(lagoon)
-endif()
 
 # Vulkan stuff
 AddDependentPackages(vulkan-headers vulkan-utility-libraries)

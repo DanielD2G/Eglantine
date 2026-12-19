@@ -1,10 +1,4 @@
 {
-    "biscuit": {
-        "hash": "1229f345b014f7ca544dedb4edb3311e41ba736f9aa9a67f88b5f26f3c983288c6bb6cdedcfb0b8a02c63088a37e6a0d7ba97d9c2a4d721b213916327cffe28a",
-        "min_version": "0.9.1",
-        "repo": "lioncash/biscuit",
-        "version": "v0.19.0"
-    },
     "boost": {
         "artifact": "boost-%VERSION%.tar.zst",
         "find_args": "CONFIG OPTIONAL_COMPONENTS headers context system fiber filesystem",
@@ -112,11 +106,6 @@
         ],
         "repo": "yhirose/cpp-httplib",
         "version": "v0.46.0"
-    },
-    "lagoon": {
-        "hash": "b9380f99c6effaeccc6d8f81d4942e852c11ad28613df637e155451556ae5826f93765bee57a5c87a9740d2bd1db463ad0f55a947772fe9d57eeabae3efa373e",
-        "repo": "loongson-community/lagoon",
-        "version": "1.0.0"
     },
     "libadrenotools": {
         "hash": "f6526620cb752876edc5ed4c0925d57b873a8218ee09ad10859ee476e9333259784f61c1dcc55a2bcba597352d18aff22cd2e4c1925ec2ae94074e09d7da2265",
@@ -319,12 +308,6 @@
         "numeric_version": "1.4.341.0",
         "repo": "KhronosGroup/Vulkan-ValidationLayers",
         "version": "vulkan-sdk-%NUMERIC_VERSION%"
-    },
-    "xbyak": {
-        "hash": "e0aa0a603dd3ac1a39d82213df1e73c042831aec2d6b2fe382c899651eaae4ed7e8aeb6be9c41ea0097087c9d091961ab18f313cd6a9e10d621715ffd49bfe36",
-        "package": "xbyak",
-        "repo": "herumi/xbyak",
-        "version": "v7.40.1"
     },
     "zbic": {
         "hash": "fbe2f37986377d7f0d96ae3224c80b5971df6e8b6961f68061f1975ebb2e8cb78f07b90f014b007be4023dbf5513581504e7f7d61a5237cb2a8a7a61ae11e482",

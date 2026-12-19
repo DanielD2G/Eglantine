@@ -7,10 +7,6 @@
 #include <cstdint>
 #include <thread>
 
-#if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
-#include <immintrin.h>
-#endif
-
 namespace Common {
 
 /// A recursive mutex that spins briefly before sleeping. The GPU caches' locks are taken tens of
@@ -65,9 +61,7 @@ private:
     static constexpr int SpinCount = 1024;
 
     static void Pause() {
-#if defined(_M_X64) || defined(_M_IX86) || defined(__x86_64__) || defined(__i386__)
-        _mm_pause();
-#elif defined(__aarch64__)
+#if defined(__aarch64__)
         asm volatile("yield");
 #endif
     }

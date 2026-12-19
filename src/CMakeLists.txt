@@ -8,7 +8,7 @@
 include_directories(.)
 
 # Dynarmic
-if ((ARCHITECTURE_x86_64 OR ARCHITECTURE_arm64 OR ARCHITECTURE_riscv64 OR ARCHITECTURE_loongarch64))
+if (ARCHITECTURE_arm64)
     add_subdirectory(dynarmic)
     add_library(dynarmic::dynarmic ALIAS dynarmic)
 endif()
@@ -34,20 +34,9 @@ if (GENSHIN_SPOOF)
     add_compile_definitions(GENSHIN_SPOOF)
 endif()
 
-# Build ID (mingw only right now)
-# Pretty much just refers to the CI "target" for this build
+# Build ID: the CI "target" of this build
 if (NOT BUILD_ID)
-    if (ARCHITECTURE_x86_64)
-        set(BUILD_ID amd64)
-    elseif(ARCHITECTURE_arm64)
-        if (WIN32)
-            set(BUILD_ID arm64)
-        else()
-            set(BUILD_ID aarch64)
-        endif()
-    else()
-        set(BUILD_ID "${ARCHITECTURE}")
-    endif()
+    set(BUILD_ID aarch64)
 endif()
 
 add_compile_definitions(BUILD_ID="${BUILD_ID}")
@@ -192,12 +181,6 @@ else()
             $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-nullability-completeness>)
     endif()
 
-    if (ARCHITECTURE_x86_64)
-        add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-mcx16>)
-        if (LINUX OR FREEBSD)
-            add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-mtls-dialect=gnu2>)
-        endif()
-    endif()
 
     if (APPLE AND CXX_CLANG)
         add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-stdlib=libc++>)

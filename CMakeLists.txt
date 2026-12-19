@@ -235,26 +235,7 @@ endif()
 
 # Build/optimization presets
 if (CXX_GCC OR CXX_CLANG)
-    if (ARCHITECTURE_x86_64)
-        # See https://gcc.gnu.org/onlinedocs/gcc/x86-Options.html
-        # Generic supports Pentium Pro instruction set and above
-        # TODO: if a value is unknown, pass that as march and mtune
-        set(YUZU_BUILD_PRESET "custom" CACHE STRING "Build preset to use. One of: custom, generic, v3, zen2, zen4, native")
-
-        if (${YUZU_BUILD_PRESET} STREQUAL "generic")
-            set(march x86-64)
-            set(mtune generic)
-        elseif (${YUZU_BUILD_PRESET} STREQUAL "v3")
-            set(march x86-64-v3)
-            set(mtune generic)
-        elseif (${YUZU_BUILD_PRESET} STREQUAL "zen2")
-            set(march znver2)
-            set(mtune znver2)
-        elseif (${YUZU_BUILD_PRESET} STREQUAL "zen4")
-            set(march znver4)
-            set(mtune znver4)
-        endif()
-    elseif(ARCHITECTURE_arm64)
+    if (ARCHITECTURE_arm64)
         # See https://gcc.gnu.org/onlinedocs/gcc/AArch64-Options.html
         set(YUZU_BUILD_PRESET "custom" CACHE STRING "Build preset to use. One of: custom, generic, optimized, armv9, native")
         set(mtune generic)
@@ -275,12 +256,6 @@ if (CXX_GCC OR CXX_CLANG)
     if (DEFINED march AND DEFINED mtune)
         set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -march=${march} -mtune=${mtune}")
         set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -march=${march} -mtune=${mtune}")
-    endif()
-
-    # These presets use AVX2: the program refuses an older CPU with a message at startup instead
-    # of crashing on the first such instruction (src/common/x64/cpu_requirements.cpp).
-    if (ARCHITECTURE_x86_64 AND NOT MSVC AND "${march}" MATCHES "^(x86-64-v3|znver2|znver4)$")
-        set(YUZU_REQUIRE_X86_64_V3 ON)
     endif()
 endif()
 
@@ -460,10 +435,6 @@ add_subdirectory(externals)
 # TODO(crueter): CPMUtil Propagate func?
 find_package(enet)
 
-if (ARCHITECTURE_x86 OR ARCHITECTURE_x86_64)
-    find_package(xbyak)
-endif()
-
 find_package(libusb)
 find_package(VulkanMemoryAllocator)
 find_package(VulkanUtilityLibraries)
@@ -471,10 +442,6 @@ find_package(SimpleIni)
 find_package(sirit)
 find_package(gamemode)
 find_package(frozen)
-
-if (ARCHITECTURE_riscv64)
-    find_package(biscuit)
-endif()
 
 if (ENABLE_WEB_SERVICE OR ENABLE_UPDATE_CHECKER)
     find_package(cpp-jwt)

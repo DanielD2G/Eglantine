@@ -441,14 +441,6 @@ void RememberCurrentThreadNice(pid_t tid, s32 nice_value) {
 #endif
 
 #include "common/cpu_features.h"
-#ifdef ARCHITECTURE_x86_64
-#ifdef _MSC_VER
-#include <intrin.h>
-#else
-#include <x86intrin.h>
-#endif
-#include "common/x64/rdtsc.h"
-#endif
 
 namespace Common {
 
@@ -719,86 +711,6 @@ void PollThreadPolicies() {
 #endif
 }
 
-#ifdef ARCHITECTURE_x86_64
-// On Linux and UNIX systems, a futex would nominally be used to cover the costs
-// the idea is that it's intuitivelly cheaper to use a direct instruction as opposed to a full futex call
-// the underlying libc++ implementation uses pthread_cond_timedwait which MAY invoke a futex
-// Let's pretend the OS is too expensive to jump into, and avoid ANY context switches
-// this should *IN THEORY* lower CPU usage while just waiting for stuff effectively
-// For windows the minimal quanta resolution is about 500us, and normal CRT cond var is 1.5ms(?)
-// so may as well avoid that too
-// Let's just give ALL platforms the same mechanisms (almost) for when they have umonitor OR waitpkg
-#ifdef __clang__
-__attribute__((target("waitpkg,mwaitx")))
-#elif defined(__GNUC__)
-#pragma GCC target("waitpkg")
-#pragma GCC target("mwaitx")
-#endif
-bool Event::WaitFor(const std::chrono::nanoseconds time) {
-#ifdef _WIN32
-    if (time <= std::chrono::nanoseconds::zero()) {
-        return is_set.exchange(false);
-    }
-    auto const start = Common::X64::FencedRDTSC();
-    auto const& caps = Common::g_cpu_caps;
-    [[maybe_unused]] auto const end = start + Common::g_wall_clock.NsToTicks(time);
-    if (caps.monitorx) {
-        while (true) {
-            // Armed monitor, as per manual, MWAITX must be conditional if the condition isn't satisfied
-            // to prevent a race condition.
-            _mm_monitorx(reinterpret_cast<u64*>(std::addressof(is_set)), 0, 0);
-            if (is_set.load() && is_set.exchange(false)) {
-                return true;
-            }
-            // RDTSC may be fenced here due to atomic load
-#ifdef _MSC_VER
-            auto const now = __rdtsc();
-#else
-            auto const now = _rdtsc();
-#endif
-            if (now >= end) {
-                return false;
-            }
-            const u32 cycles = static_cast<u32>(
-                std::min<u64>((std::numeric_limits<u32>::max)(), end - now));
-            // MWAITX uses a 32-bit relative TSC timeout and can wake early.
-            _mm_mwaitx(1 << 1, 0u, cycles);
-        }
-    } else if (caps.waitpkg) {
-        // #UD If CPUID.7.0:ECX.WAITPKG[bit 5]=0.
-        while (true) {
-            _umonitor(std::addressof(is_set));
-            if (is_set.load() && is_set.exchange(false)) {
-                return true;
-            }
-#ifdef _MSC_VER
-            if (__rdtsc() >= end) {
-#else
-            if (_rdtsc() >= end) {
-#endif
-                return false;
-            }
-            _umwait(0, end);
-        }
-    } else {
-#ifdef _MSC_VER
-        while (!is_set.load() && end > __rdtsc())
-            Common::Windows::SleepForOneTick();
-#else
-        while (!is_set.load() && end > _rdtsc())
-            Common::Windows::SleepForOneTick();
-#endif
-        return is_set.exchange(false);
-    }
-#else
-    std::unique_lock lk{mutex};
-    if (!condvar.wait_for(lk, time, [this] { return is_set.load(); }))
-        return false;
-    is_set = false;
-    return true;
-#endif
-}
-#else
 bool Event::WaitFor(const std::chrono::nanoseconds time) {
 #ifdef _WIN32
     auto const end = Common::g_wall_clock.GetTimeNS() + time;
@@ -813,6 +725,5 @@ bool Event::WaitFor(const std::chrono::nanoseconds time) {
     return true;
 #endif
 }
-#endif
 
 } // namespace Common

@@ -238,22 +238,6 @@ android {
                 abiFilters += listOf("arm64-v8a")
             }
         }
-
-        create("chromeOS") {
-            dimension = "version"
-            manifestPlaceholders += mapOf("appNameBase" to "Eden ChromeOS")
-            resValue("string", "app_name_suffixed", "Eden ChromeOS")
-
-            ndk {
-                abiFilters += listOf("x86_64")
-            }
-
-            externalNativeBuild {
-                cmake {
-                    abiFilters("x86_64")
-                }
-            }
-        }
     }
 
     externalNativeBuild {
