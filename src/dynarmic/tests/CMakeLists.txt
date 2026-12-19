@@ -46,29 +46,6 @@ if (DYNARMIC_TESTS_USE_UNICORN)
     )
 endif()
 
-if ("riscv" IN_LIST ARCHITECTURE)
-    target_link_libraries(dynarmic_tests PRIVATE biscuit::biscuit)
-endif()
-
-if ("x86_64" IN_LIST ARCHITECTURE)
-    target_link_libraries(dynarmic_tests PRIVATE xbyak::xbyak)
-    target_architecture_specific_sources(dynarmic_tests "x86_64"
-        x64_cpu_info.cpp
-        native/preserve_xmm.cpp
-    )
-
-    if (WIN32)
-        target_sources(dynarmic_tests PRIVATE A64/test_fastmem_fault.cpp A64/test_code_commit.cpp)
-    endif()
-
-    if (NOT MSVC AND NOT MULTIARCH_BUILD)
-        target_sources(dynarmic_tests PRIVATE
-            rsqrt_test.cpp
-            rsqrt_test_fn.s
-        )
-    endif()
-endif()
-
 include(CreateDirectoryGroups)
 
 #

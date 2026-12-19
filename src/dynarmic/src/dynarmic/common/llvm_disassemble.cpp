@@ -21,41 +21,6 @@
 
 namespace Dynarmic::Common {
 
-std::string DisassembleX64(const void* begin, const void* end) {
-#ifdef DYNARMIC_USE_LLVM
-    std::string result;
-    LLVMInitializeX86TargetInfo();
-    LLVMInitializeX86TargetMC();
-    LLVMInitializeX86Disassembler();
-    LLVMDisasmContextRef llvm_ctx = LLVMCreateDisasm("x86_64", nullptr, 0, nullptr, nullptr);
-    LLVMSetDisasmOptions(llvm_ctx, LLVMDisassembler_Option_AsmPrinterVariant);
-
-    const u8* pos = reinterpret_cast<const u8*>(begin);
-    size_t remaining = reinterpret_cast<size_t>(end) - reinterpret_cast<size_t>(pos);
-    while (pos < end) {
-        char buffer[80];
-        size_t inst_size = LLVMDisasmInstruction(llvm_ctx, const_cast<u8*>(pos), remaining, reinterpret_cast<u64>(pos), buffer, sizeof(buffer));
-        ASSERT(inst_size);
-        for (const u8* i = pos; i < pos + inst_size; i++)
-            result += fmt::format("{:02x} ", *i);
-        for (size_t i = inst_size; i < 10; i++)
-            result += "   ";
-        result += buffer;
-        result += '\n';
-
-        pos += inst_size;
-        remaining -= inst_size;
-    }
-
-    LLVMDisasmDispose(llvm_ctx);
-    return result;
-#else
-    return fmt::format(
-        "(recompile with DYNARMIC_USE_LLVM=ON to disassemble the generated x86_64 code)\n"
-        "start: {:016x}, end: {:016x}\n", std::bit_cast<u64>(begin), std::bit_cast<u64>(end));
-#endif
-}
-
 std::string DisassembleAArch32([[maybe_unused]] bool is_thumb, [[maybe_unused]] u32 pc, [[maybe_unused]] const u8* instructions, [[maybe_unused]] size_t length) {
 #ifdef DYNARMIC_USE_LLVM
     std::string result;

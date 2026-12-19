@@ -62,11 +62,7 @@
 #   define CTX_PC (_UC_MACHINE_PC(ucontext))
 // NetBSD defines a redzone for SP but we don't require nor want that
 // ((uc)->uc_mcontext.__gregs[_REG_RSP] - 128) -> this is not desirable due to calcs
-#if defined(ARCHITECTURE_x86_64)
-#   define CTX_SP (mctx.__gregs[_REG_RSP])
-#else
 #   define CTX_SP (_UC_MACHINE_SP(ucontext))
-#endif
 #endif
 
 #if defined(ARCHITECTURE_arm64)
@@ -108,46 +104,6 @@
 #    else
 #        error "unknown platform"
 #    endif
-#elif defined(ARCHITECTURE_x86_64)
-#    if defined(__APPLE__)
-#        define CTX_PC (mctx->__ss.__rip)
-#        define CTX_SP (mctx->__ss.__rsp)
-#    elif defined(__linux__)
-#        define CTX_PC (mctx.gregs[REG_RIP])
-#        define CTX_SP (mctx.gregs[REG_RSP])
-#    elif defined(__FreeBSD__)
-#        define CTX_PC (mctx.mc_rip)
-#        define CTX_SP (mctx.mc_rsp)
-#    elif defined(__OpenBSD__)
-// https://github.com/openbsd/src/blob/master/sys/arch/x86_64/include/signal.h
-#        define CTX_PC (ucontext->sc_rip)
-#        define CTX_SP (ucontext->sc_rsp)
-#    elif defined(__sun__)
-#        define CTX_PC (mctx.gregs[REG_RIP])
-#        define CTX_SP (mctx.gregs[REG_RSP])
-#    elif defined(__DragonFly__)
-#        define CTX_PC (mctx.mc_rip)
-#        define CTX_SP (mctx.mc_rsp)
-#    elif defined(__managarm__)
-#        define CTX_PC (mctx.__pollution(gregs)[REG_RIP])
-#        define CTX_SP (mctx.__pollution(gregs)[REG_RSP])
-#    else
-#        error "unknown platform"
-#    endif
-#elif defined(ARCHITECTURE_riscv64)
-#   if defined(__FreeBSD__)
-#       define CTX_PC (mctx.mc_gpregs.gp_sepc)
-#       define CTX_SP (mctx.mc_gpregs.gp_sp)
-#   elif defined(__linux__)
-#       define CTX_PC (mctx.__gregs[REG_PC])
-#       define CTX_SP (mctx.__gregs[REG_SP])
-#   elif defined(__OpenBSD__)
-// https://github.com/openbsd/src/blob/master/sys/arch/riscv64/include/signal.h
-#        define CTX_PC (ucontext->sc_sepc)
-#        define CTX_SP (ucontext->sc_sp)
-#    else
-#        error "unknown platform"
-#   endif
 #elif defined(ARCHITECTURE_powerpc64)
 #   if defined(__FreeBSD__)
 #       define CTX_PC (mctx.mc_srr0)
@@ -170,19 +126,6 @@
 #       define CTX_SP (mctx.__gregs[29])
 #   elif defined(__OpenBSD__)
 // https://github.com/openbsd/src/blob/master/sys/arch/mips64/include/signal.h
-#        define CTX_PC (ucontext->sc_pc)
-#        define CTX_SP (ucontext->sc_regs[29])
-#    else
-#        error "unknown platform"
-#   endif
-#elif defined(ARCHITECTURE_loongarch64)
-#   if defined(__linux__)
-// https://github.com/bminor/glibc/blob/04e750e75b73957cf1c791535a3f4319534a52fc/sysdeps/unix/sysv/linux/loongarch/sys/ucontext.h
-#       define CTX_PC (mctx.__pc)
-#       define CTX_SP (mctx.__gregs[LARCH_REG_SP])
-#   elif defined(__OpenBSD__)
-// Literally MIPS64 copypaste?
-// https://github.com/openbsd/src/blob/master/sys/arch/loongson/include/signal.h
 #        define CTX_PC (ucontext->sc_pc)
 #        define CTX_SP (ucontext->sc_regs[29])
 #    else

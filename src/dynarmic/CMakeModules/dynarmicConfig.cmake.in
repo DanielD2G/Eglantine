@@ -13,14 +13,6 @@ if (NOT @BUILD_SHARED_LIBS@)
         find_dependency(oaknut 2.0.1)
     endif()
 
-    if ("riscv" IN_LIST ARCHITECTURE)
-        find_dependency(biscuit 0.9.1)
-    endif()
-
-    if ("x86_64" IN_LIST ARCHITECTURE)
-        find_dependency(xbyak 7)
-    endif()
-
     if (@DYNARMIC_USE_LLVM@)
         find_dependency(LLVM)
     endif()

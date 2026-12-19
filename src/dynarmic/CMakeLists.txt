@@ -23,7 +23,7 @@ if (MASTER_PROJECT)
 endif()
 
 # Dynarmic project options
-option(DYNARMIC_ENABLE_CPU_FEATURE_DETECTION "Turning this off causes dynarmic to assume the host CPU doesn't support anything later than SSE3" ON)
+option(DYNARMIC_ENABLE_CPU_FEATURE_DETECTION "Detect the host CPU's optional features at run time" ON)
 
 if (OPENBSD OR DRAGONFLY OR NETBSD)
     set(REQUIRE_WX ON)
@@ -34,7 +34,7 @@ option(DYNARMIC_ENABLE_NO_EXECUTE_SUPPORT "Enables support for systems that requ
 
 option(DYNARMIC_IGNORE_ASSERTS "Ignore asserts" ON)
 option(DYNARMIC_TESTS_USE_UNICORN "Enable fuzzing tests against unicorn" OFF)
-CMAKE_DEPENDENT_OPTION(DYNARMIC_USE_LLVM "Support disassembly of jitted x86_64 code using LLVM" OFF "NOT YUZU_DISABLE_LLVM" OFF)
+CMAKE_DEPENDENT_OPTION(DYNARMIC_USE_LLVM "Support disassembly of guest and jitted code using LLVM" OFF "NOT YUZU_DISABLE_LLVM" OFF)
 
 option(DYNARMIC_INSTALL "Install dynarmic headers and CMake files" OFF)
 option(DYNARMIC_USE_BUNDLED_EXTERNALS "Use all bundled externals (useful when e.g. cross-compiling)" OFF)
@@ -55,64 +55,24 @@ endif()
 list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/CMakeModules")
 
 # Compiler flags
-if (MSVC)
-    set(DYNARMIC_CXX_FLAGS
-        /experimental:external
-        /external:W0
-        /external:anglebrackets
-        /W4
-        /w44263 # Non-virtual member function hides base class virtual function
-        /w44265 # Class has virtual functions, but destructor is not virtual
-        /w44456 # Declaration of 'var' hides previous local declaration
-        /w44457 # Declaration of 'var' hides function parameter
-        /w44458 # Declaration of 'var' hides class member
-        /w44459 # Declaration of 'var' hides global definition
-        /w44946 # Reinterpret-cast between related types
-        /wd4592 # Symbol will be dynamically initialized (implementation limitation)
-        /permissive- # Stricter C++ standards conformance
-        /MP
-        /Zo
-        /EHsc
-        /Zc:externConstexpr # Allows external linkage for variables declared "extern constexpr", as the standard permits.
-        /Zc:inline          # Omits inline functions from object-file output.
-        /Zc:throwingNew     # Assumes new (without std::nothrow) never returns null.
-        /volatile:iso       # Use strict standard-abiding volatile semantics
-        /bigobj             # Increase number of sections in .obj files
-        /DNOMINMAX
-        /GR-
-    )
-
-    if (CXX_CLANG)
-        list(APPEND DYNARMIC_CXX_FLAGS
-             -Qunused-arguments
-             -Wno-missing-braces)
-    endif()
-else()
-    set(DYNARMIC_CXX_FLAGS
-        -Wall
-        -Wextra
-        -Wcast-qual
-        -pedantic
-        -Wno-missing-braces
-        -fno-rtti
-        #-fno-exceptions
-    )
-    if (CXX_GCC)
-        # GCC produces bogus -Warray-bounds warnings from xbyak headers for code paths that are not
-        # actually reachable.  Specifically, it happens in cases where some code casts an Operand&
-        # to Address& after first checking isMEM(), and that code is inlined in a situation where
-        # GCC knows that the variable is actually a Reg64.  isMEM() will never return true for a
-        # Reg64, but GCC doesn't know that.
-        list(APPEND DYNARMIC_CXX_FLAGS -Wno-array-bounds)
-        list(APPEND DYNARMIC_CXX_FLAGS -Wstack-usage=4096)
-    endif()
-    if (CXX_CLANG)
-        # Bracket depth determines maximum size of a fold expression in Clang since 9c9974c3ccb6.
-        # And this in turns limits the size of a std::array.
-        list(APPEND DYNARMIC_CXX_FLAGS -fbracket-depth=1024)
-        # Clang mistakenly blames CMake for using unused arguments during compilation
-        list(APPEND DYNARMIC_CXX_FLAGS -Wno-unused-command-line-argument)
-    endif()
+set(DYNARMIC_CXX_FLAGS
+    -Wall
+    -Wextra
+    -Wcast-qual
+    -pedantic
+    -Wno-missing-braces
+    -fno-rtti
+    #-fno-exceptions
+)
+if (CXX_GCC)
+    list(APPEND DYNARMIC_CXX_FLAGS -Wstack-usage=4096)
+endif()
+if (CXX_CLANG)
+    # Bracket depth determines maximum size of a fold expression in Clang since 9c9974c3ccb6.
+    # And this in turns limits the size of a std::array.
+    list(APPEND DYNARMIC_CXX_FLAGS -fbracket-depth=1024)
+    # Clang mistakenly blames CMake for using unused arguments during compilation
+    list(APPEND DYNARMIC_CXX_FLAGS -Wno-unused-command-line-argument)
 endif()
 
 if (NOT Boost_FOUND)
@@ -123,18 +83,6 @@ find_package(fmt 8 CONFIG)
 
 if ("arm64" IN_LIST ARCHITECTURE OR DYNARMIC_TESTS)
     find_package(oaknut 2.0.1 CONFIG)
-endif()
-
-if ("riscv64" IN_LIST ARCHITECTURE)
-    find_package(biscuit 0.9.1 REQUIRED)
-endif()
-
-if ("loongarch64" IN_LIST ARCHITECTURE)
-    find_package(lagoon REQUIRED)
-endif()
-
-if ("x86_64" IN_LIST ARCHITECTURE)
-    find_package(xbyak 7 CONFIG)
 endif()
 
 if (DYNARMIC_USE_LLVM)

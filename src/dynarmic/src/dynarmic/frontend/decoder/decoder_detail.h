@@ -101,10 +101,6 @@ struct detail {
     /// @brief This struct's Make member function generates a lambda which decodes an instruction
     /// based on the provided arg_masks and arg_shifts. The Visitor member function to call is
     /// provided as a template argument.
-#ifdef _MSC_VER
-#    pragma warning(push)
-#    pragma warning(disable : 4800)  // forcing value to bool 'true' or 'false' (performance warning)
-#endif
     template<typename V, typename ReturnType, typename... Args>
     struct VisitorCaller {
         template<std::size_t... iota>
@@ -112,9 +108,6 @@ struct detail {
             return (visitor.*fn)(Args((instruction & arg_masks[iota]) >> arg_shifts[iota])...);
         }
     };
-#ifdef _MSC_VER
-#    pragma warning(pop)
-#endif
 
     template<auto bitstring, typename V, typename ReturnType, typename... Args>
     static inline constexpr auto GetMatcherFunction(V& visitor, [[maybe_unused]] opcode_type instruction, ReturnType (V::*const fn)(Args...)) {

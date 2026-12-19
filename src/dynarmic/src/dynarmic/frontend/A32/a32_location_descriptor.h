@@ -110,7 +110,7 @@ public:
 
     u64 UniqueHash() const noexcept {
         // This value MUST BE UNIQUE.
-        // This calculation has to match up with EmitX64::EmitTerminalPopRSBHint
+        // This calculation has to match up with the backend's RSB hint lookup
         const u64 pc_u64 = arm_pc;
         const u64 fpscr_u64 = fpscr.Value();
         const u64 t_u64 = cpsr.T() ? 1 : 0;

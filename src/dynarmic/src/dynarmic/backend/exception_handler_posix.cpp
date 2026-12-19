@@ -26,15 +26,9 @@
 #include "common/common_types.h"
 #include "dynarmic/backend/exception_handler.h"
 #include "dynarmic/common/context.h"
-#if defined(ARCHITECTURE_x86_64)
-#    include "dynarmic/backend/x64/block_of_code.h"
-#elif defined(ARCHITECTURE_arm64)
+#if defined(ARCHITECTURE_arm64)
 #    include <oaknut/code_block.hpp>
 #    include "dynarmic/backend/arm64/abi.h"
-#elif defined(ARCHITECTURE_riscv64)
-#    include "dynarmic/backend/riscv64/code_block.h"
-#elif defined(ARCHITECTURE_loongarch64)
-#    include "dynarmic/backend/loongarch64/code_block.h"
 #else
 #    error "Invalid architecture"
 #endif
@@ -127,15 +121,7 @@ void SigHandler::SigAction(int sig, siginfo_t* info, void* raw_context) {
         std::shared_lock guard(sig_handler->code_block_infos_mutex);
         if (auto const iter = sig_handler->FindCodeBlockInfo(CTX_PC); iter != sig_handler->code_block_infos.end()) {
             FakeCall fc = iter->second.cb(CTX_PC);
-#if defined(ARCHITECTURE_x86_64)
-            CTX_SP -= sizeof(u64);
-            *std::bit_cast<u64*>(CTX_SP) = fc.ret_rip;
-            CTX_PC = fc.call_rip;
-#elif defined(ARCHITECTURE_arm64)
-            CTX_PC = fc.call_pc;
-#elif defined(ARCHITECTURE_riscv64)
-            CTX_PC = fc.call_sepc;
-#elif defined(ARCHITECTURE_loongarch64)
+#if defined(ARCHITECTURE_arm64)
             CTX_PC = fc.call_pc;
 #else
             ASSERT(false);
@@ -189,21 +175,9 @@ private:
 ExceptionHandler::ExceptionHandler() = default;
 ExceptionHandler::~ExceptionHandler() = default;
 
-#if defined(ARCHITECTURE_x86_64)
-void ExceptionHandler::Register(X64::BlockOfCode& code) {
-    impl = std::make_unique<Impl>(std::bit_cast<u64>(code.getCode()), code.GetTotalCodeSize());
-}
-#elif defined(ARCHITECTURE_arm64)
+#if defined(ARCHITECTURE_arm64)
 void ExceptionHandler::Register(oaknut::CodeBlock& mem, std::size_t size) {
     impl = std::make_unique<Impl>(std::bit_cast<u64>(mem.ptr()), size);
-}
-#elif defined(ARCHITECTURE_riscv64)
-void ExceptionHandler::Register(RV64::CodeBlock& mem, std::size_t size) {
-    impl = std::make_unique<Impl>(std::bit_cast<u64>(mem.ptr<u64>()), size);
-}
-#elif defined(ARCHITECTURE_loongarch64)
-void ExceptionHandler::Register(LoongArch64::CodeBlock& mem, std::size_t size) {
-    impl = std::make_unique<Impl>(std::bit_cast<u64>(mem.ptr<u64>()), size);
 }
 #else
 #    error "Invalid architecture"

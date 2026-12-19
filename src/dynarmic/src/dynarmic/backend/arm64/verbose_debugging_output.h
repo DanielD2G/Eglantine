@@ -29,11 +29,6 @@ struct EmitContext;
 
 using Vector = std::array<u64, 2>;
 
-#ifdef _MSC_VER
-#    pragma warning(push)
-#    pragma warning(disable : 4324)  // Structure was padded due to alignment specifier
-#endif
-
 enum class HostLocType {
     X,
     Q,
@@ -48,10 +43,6 @@ struct alignas(16) RegisterData {
     decltype(StackLayout::spill)* spill;
     u32 fpsr;
 };
-
-#ifdef _MSC_VER
-#    pragma warning(pop)
-#endif
 
 void EmitVerboseDebuggingOutput(oaknut::CodeGenerator& code, EmitContext& ctx);
 void PrintVerboseDebuggingOutputLine(RegisterData& reg_data, HostLocType reg_type, std::size_t reg_index, std::size_t inst_index, IR::Type inst_type);

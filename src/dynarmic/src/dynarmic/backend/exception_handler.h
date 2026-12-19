@@ -14,42 +14,17 @@
 
 #include "common/common_types.h"
 
-#if defined(ARCHITECTURE_x86_64)
-namespace Dynarmic::Backend::X64 {
-class BlockOfCode;
-}  // namespace Dynarmic::Backend::X64
-#elif defined(ARCHITECTURE_arm64)
+#if defined(ARCHITECTURE_arm64)
 namespace oaknut {
 class CodeBlock;
 }  // namespace oaknut
-#elif defined(ARCHITECTURE_riscv64)
-namespace Dynarmic::Backend::RV64 {
-class CodeBlock;
-}  // namespace Dynarmic::Backend::RV64
-#elif defined(ARCHITECTURE_loongarch64)
-namespace Dynarmic::Backend::LoongArch64 {
-class CodeBlock;
-}  // namespace Dynarmic::Backend::LoongArch64
 #else
 #    error "Invalid architecture"
 #endif
 
 namespace Dynarmic::Backend {
 
-#if defined(ARCHITECTURE_x86_64)
-struct FakeCall {
-    u64 call_rip;
-    u64 ret_rip;
-};
-#elif defined(ARCHITECTURE_arm64)
-struct FakeCall {
-    u64 call_pc;
-};
-#elif defined(ARCHITECTURE_riscv64)
-struct FakeCall {
-    u64 call_sepc;
-};
-#elif defined(ARCHITECTURE_loongarch64)
+#if defined(ARCHITECTURE_arm64)
 struct FakeCall {
     u64 call_pc;
 };
@@ -62,14 +37,8 @@ public:
     ExceptionHandler();
     ~ExceptionHandler();
 
-#if defined(ARCHITECTURE_x86_64)
-    void Register(X64::BlockOfCode& code);
-#elif defined(ARCHITECTURE_arm64)
+#if defined(ARCHITECTURE_arm64)
     void Register(oaknut::CodeBlock& mem, std::size_t mem_size);
-#elif defined(ARCHITECTURE_riscv64)
-    void Register(RV64::CodeBlock& mem, std::size_t mem_size);
-#elif defined(ARCHITECTURE_loongarch64)
-    void Register(LoongArch64::CodeBlock& mem, std::size_t mem_size);
 #else
 #    error "Invalid architecture"
 #endif

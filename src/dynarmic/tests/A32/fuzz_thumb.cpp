@@ -188,9 +188,6 @@ static void RunInstance(size_t run_number, ThumbTestEnv& test_env, A32::UserConf
             num_insts += ir_block.CycleCount();
         }
 
-#ifdef _MSC_VER
-        __debugbreak();
-#endif
         FAIL();
     }
 }
