@@ -76,10 +76,7 @@ body:
     attributes:
       label: Operating system
       options:
-        - Windows 11
-        - Windows 10
-        - Linux
-        - macOS
+        - Android
         - Other
     validations:
       required: true

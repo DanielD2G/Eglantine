@@ -8,8 +8,6 @@
 /[Bb]uild*/
 doc-build/
 out/
-AppDir/
-uruntime
 
 # dtrace and ktrace stuffs
 [dk]trace-out/
@@ -23,7 +21,6 @@ src/common/scm_rev.cpp
 # Project/editor files
 *.swp
 .idea/
-.vs/
 .vscode/
 .cache/
 profile.json.gz
@@ -39,10 +36,6 @@ CMakeLists.txt.user*
 *.core
 dtrace-out/
 
-# Visual Studio CMake settings
-CMakeSettings.json
-.cache/
-
 # OSX global filetypes
 # Created by Finder or Spotlight in directories for various OS functionality (indexing, etc)
 .DS_Store
@@ -53,23 +46,12 @@ CMakeSettings.json
 .Spotlight-V100
 .Trashes
 
-# Windows global filetypes
-Thumbs.db
-
 # Artifacts
-eden-windows-msvc
 artifacts
-*.AppImage*
 /install*
-vulkansdk*.exe
 *.tar.zst
 
 # Build-time generated external sources
 externals/generated
 
-# Windows PGO build inputs and manifests
 /.ccache/
-/eden.profdata
-/pgo-profile.sha256
-/pgo-profile-source.txt
-/windows-dependencies.txt
