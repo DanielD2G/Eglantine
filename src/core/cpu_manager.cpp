@@ -5,6 +5,7 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include "common/fiber.h"
+#include "common/logging.h"
 #include "common/scope_exit.h"
 #include "common/thread.h"
 #include "common/settings.h"
@@ -18,7 +19,40 @@
 #include "core/hle/kernel/physical_core.h"
 #include "video_core/gpu.h"
 
+#if defined(__ANDROID__) && defined(__aarch64__)
+#include <cerrno>
+#include <sys/prctl.h>
+#endif
+
 namespace Core {
+
+namespace {
+
+/**
+ * Switch 2 games sign return addresses with pointer authentication (PACIASP/AUTIASP and friends).
+ * Under NCE those instructions run on the host CPU with the host thread's keys, and Android gives
+ * every thread its own instruction and data keys (only the generic key is shared). A guest thread
+ * hops between the CPUCore host threads, so a pointer signed on one core fails to authenticate on
+ * another, the CPU raises an FPAC fault (SIGILL) and the core wedges the scheduler.
+ *
+ * Turn the IA/IB/DA/DB keys off on the core threads: the sign and authenticate instructions then
+ * leave pointers untouched on every core, which is consistent wherever the guest thread runs.
+ * PACGA keeps working since the generic key is process-wide. This has to happen before the thread
+ * runs anything that signs a return address and returns after the call: RunThread and the frames
+ * under it are built without branch protection, and the prctl stub signs nothing.
+ */
+void DisableHostPointerAuthKeys([[maybe_unused]] std::size_t core) {
+#if defined(__ANDROID__) && defined(__aarch64__)
+    const unsigned long keys = PR_PAC_APIAKEY | PR_PAC_APIBKEY | PR_PAC_APDAKEY | PR_PAC_APDBKEY;
+    if (prctl(PR_PAC_SET_ENABLED_KEYS, keys, 0, 0, 0) != 0) {
+        // Kernels without pointer authentication have nothing to disable.
+        LOG_DEBUG(Core, "Core {}: could not disable pointer authentication keys (errno {})", core,
+                  errno);
+    }
+#endif
+}
+
+} // namespace
 
 CpuManager::CpuManager(System& system_) : system{system_} {}
 CpuManager::~CpuManager() = default;
@@ -171,6 +205,7 @@ void CpuManager::ShutdownThread(Kernel::KernelCore& kernel) {
 
 void CpuManager::RunThread(std::stop_token token, std::size_t core) {
     /// Initialization
+    DisableHostPointerAuthKeys(core);
     system.RegisterCoreThread(core);
     std::string name = is_multicore ? ("CPUCore_" + std::to_string(core)) : std::string{"CPUThread"};
     Common::SetCurrentThreadName(name.c_str());
