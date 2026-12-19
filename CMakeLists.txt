@@ -88,14 +88,10 @@ option(YUZU_USE_BUNDLED_SDL3 "Download bundled SDL3 build" ${EXT_DEFAULT})
 option(YUZU_USE_BUNDLED_FFMPEG "Download bundled FFmpeg" ${EXT_DEFAULT})
 cmake_dependent_option(YUZU_USE_EXTERNAL_FFMPEG "Build FFmpeg from external source" "${SOLARIS}" "NOT ANDROID" OFF)
 
-# FreeBSD 15+ has libusb, versions below should disable it
-cmake_dependent_option(ENABLE_LIBUSB "Enable the use of LibUSB" ON "WIN32 OR LINUX OR FREEBSD OR APPLE" OFF)
-
 cmake_dependent_option(ENABLE_OPENGL "Enable OpenGL" ON "NOT APPLE AND NOT ANDROID" OFF)
 mark_as_advanced(FORCE ENABLE_OPENGL)
 
 option(ENABLE_WEB_SERVICE "Enable web services (telemetry, etc.)" ON)
-option(ENABLE_WIFI_SCAN "Enable WiFi scanning" OFF)
 
 option(YUZU_TESTS "Compile tests" "${BUILD_TESTING}")
 
@@ -344,12 +340,10 @@ add_subdirectory(externals)
 # TODO(crueter): CPMUtil Propagate func?
 find_package(enet)
 
-find_package(libusb)
 find_package(VulkanMemoryAllocator)
 find_package(VulkanUtilityLibraries)
 find_package(SimpleIni)
 find_package(sirit)
-find_package(gamemode)
 find_package(frozen)
 
 if (ENABLE_WEB_SERVICE OR ENABLE_UPDATE_CHECKER)

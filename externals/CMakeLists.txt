@@ -187,11 +187,6 @@ endif()
 # Glad
 add_subdirectory(glad)
 
-# libusb
-if (ENABLE_LIBUSB)
-    add_subdirectory(libusb)
-endif()
-
 # VMA
 AddJsonPackage(vulkan-memory-allocator)
 
@@ -239,15 +234,6 @@ endif()
 if (ANDROID AND ARCHITECTURE_arm64)
     AddJsonPackage(libadrenotools)
 endif()
-
-AddJsonPackage(gamemode)
-
-if (gamemode_ADDED)
-    add_library(gamemode INTERFACE)
-    target_include_directories(gamemode INTERFACE ${gamemode_SOURCE_DIR}/lib)
-    add_library(gamemode::headers ALIAS gamemode)
-endif()
-
 
 if (APPLE)
     # moltenvk

@@ -1184,14 +1184,7 @@ add_library(core STATIC
     tools/renderdoc.cpp
     tools/renderdoc.h)
 
-if (ENABLE_WIFI_SCAN)
-    target_sources(core PRIVATE internal_network/wifi_scanner.cpp)
-    if (LINUX)
-        target_link_libraries(core PRIVATE iw)
-    endif()
-else()
-    target_sources(core PRIVATE internal_network/wifi_scanner_dummy.cpp)
-endif()
+target_sources(core PRIVATE internal_network/wifi_scanner_dummy.cpp)
 
 target_compile_options(core PRIVATE
     $<$<COMPILE_LANGUAGE:C,CXX>:-Wconversion>

@@ -22,14 +22,6 @@
 #include "input_common/input_poller.h"
 #include "input_common/main.h"
 
-#ifdef ENABLE_LIBUSB
-#include "input_common/drivers/gc_adapter.h"
-#endif
-#ifdef HAVE_SDL3
-#include "input_common/drivers/joycon.h"
-#include "input_common/drivers/sdl_driver.h"
-#endif
-
 #ifdef __ANDROID__
 #include "input_common/drivers/android.h"
 #endif
@@ -79,9 +71,6 @@ struct InputSubsystem::Impl {
         RegisterEngine("keyboard", keyboard);
         RegisterEngine("mouse", mouse);
         RegisterEngine("touch", touch_screen);
-#ifdef ENABLE_LIBUSB
-        RegisterEngine("gcpad", gcadapter);
-#endif
         RegisterEngine("cemuhookudp", udp_client);
         RegisterEngine("tas", tas_input);
         RegisterEngine("camera", camera);
@@ -90,10 +79,6 @@ struct InputSubsystem::Impl {
 #endif
         RegisterEngine("virtual_amiibo", virtual_amiibo);
         RegisterEngine("virtual_gamepad", virtual_gamepad);
-#ifdef HAVE_SDL3
-        RegisterEngine("sdl", sdl);
-        RegisterEngine("joycon", joycon);
-#endif
 
         Common::Input::RegisterInputFactory("touch_from_button",
                                             std::make_shared<TouchFromButton>());
@@ -113,9 +98,6 @@ struct InputSubsystem::Impl {
         UnregisterEngine(keyboard);
         UnregisterEngine(mouse);
         UnregisterEngine(touch_screen);
-#ifdef ENABLE_LIBUSB
-        UnregisterEngine(gcadapter);
-#endif
         UnregisterEngine(udp_client);
         UnregisterEngine(tas_input);
         UnregisterEngine(camera);
@@ -124,10 +106,6 @@ struct InputSubsystem::Impl {
 #endif
         UnregisterEngine(virtual_amiibo);
         UnregisterEngine(virtual_gamepad);
-#ifdef HAVE_SDL3
-        UnregisterEngine(sdl);
-        UnregisterEngine(joycon);
-#endif
 
         Common::Input::UnregisterInputFactory("touch_from_button");
         Common::Input::UnregisterInputFactory("analog_from_button");
@@ -148,18 +126,8 @@ struct InputSubsystem::Impl {
         auto android_devices = android->GetInputDevices();
         devices.insert(devices.end(), android_devices.begin(), android_devices.end());
 #endif
-#ifdef ENABLE_LIBUSB
-        auto gcadapter_devices = gcadapter->GetInputDevices();
-        devices.insert(devices.end(), gcadapter_devices.begin(), gcadapter_devices.end());
-#endif
         auto udp_devices = udp_client->GetInputDevices();
         devices.insert(devices.end(), udp_devices.begin(), udp_devices.end());
-#ifdef HAVE_SDL3
-        auto joycon_devices = joycon->GetInputDevices();
-        devices.insert(devices.end(), joycon_devices.begin(), joycon_devices.end());
-        auto sdl_devices = sdl->GetInputDevices();
-        devices.insert(devices.end(), sdl_devices.begin(), sdl_devices.end());
-#endif
 
         return devices;
     }
@@ -181,22 +149,9 @@ struct InputSubsystem::Impl {
             return android;
         }
 #endif
-#ifdef ENABLE_LIBUSB
-        if (engine == gcadapter->GetEngineName()) {
-            return gcadapter;
-        }
-#endif
         if (engine == udp_client->GetEngineName()) {
             return udp_client;
         }
-#ifdef HAVE_SDL3
-        if (engine == sdl->GetEngineName()) {
-            return sdl;
-        }
-        if (engine == joycon->GetEngineName()) {
-            return joycon;
-        }
-#endif
         return nullptr;
     }
 
@@ -266,11 +221,6 @@ struct InputSubsystem::Impl {
             return true;
         }
 #endif
-#ifdef ENABLE_LIBUSB
-        if (engine == gcadapter->GetEngineName()) {
-            return true;
-        }
-#endif
         if (engine == udp_client->GetEngineName()) {
             return true;
         }
@@ -280,14 +230,6 @@ struct InputSubsystem::Impl {
         if (engine == virtual_gamepad->GetEngineName()) {
             return true;
         }
-#ifdef HAVE_SDL3
-        if (engine == sdl->GetEngineName()) {
-            return true;
-        }
-        if (engine == joycon->GetEngineName()) {
-            return true;
-        }
-#endif
         return false;
     }
 
@@ -297,14 +239,7 @@ struct InputSubsystem::Impl {
 #ifdef __ANDROID__
         android->BeginConfiguration();
 #endif
-#ifdef ENABLE_LIBUSB
-        gcadapter->BeginConfiguration();
-#endif
         udp_client->BeginConfiguration();
-#ifdef HAVE_SDL3
-        sdl->BeginConfiguration();
-        joycon->BeginConfiguration();
-#endif
     }
 
     void EndConfiguration() {
@@ -313,21 +248,11 @@ struct InputSubsystem::Impl {
 #ifdef __ANDROID__
         android->EndConfiguration();
 #endif
-#ifdef ENABLE_LIBUSB
-        gcadapter->EndConfiguration();
-#endif
         udp_client->EndConfiguration();
-#ifdef HAVE_SDL3
-        sdl->EndConfiguration();
-        joycon->EndConfiguration();
-#endif
     }
 
     void PumpEvents() const {
         update_engine->PumpEvents();
-#ifdef HAVE_SDL3
-        sdl->PumpEvents();
-#endif
     }
 
     void RegisterInput(const MappingData& data) {
@@ -345,15 +270,6 @@ struct InputSubsystem::Impl {
     std::shared_ptr<Camera> camera;
     std::shared_ptr<VirtualAmiibo> virtual_amiibo;
     std::shared_ptr<VirtualGamepad> virtual_gamepad;
-
-#ifdef ENABLE_LIBUSB
-    std::shared_ptr<GCAdapter> gcadapter;
-#endif
-
-#ifdef HAVE_SDL3
-    std::shared_ptr<SDLDriver> sdl;
-    std::shared_ptr<Joycons> joycon;
-#endif
 
 #ifdef __ANDROID__
     std::shared_ptr<Android> android;

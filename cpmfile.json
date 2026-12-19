@@ -87,13 +87,6 @@
         "repo": "serge-sans-paille/frozen",
         "version": "61dce5ae18"
     },
-    "gamemode": {
-        "find_args": "MODULE",
-        "hash": "e87ec14ed3e826d578ebf095c41580069dda603792ba91efa84f45f4571a28f4d91889675055fd6f042d7dc25b0b9443daf70963ae463e38b11bcba95f4c65a9",
-        "min_version": "1.7",
-        "repo": "FeralInteractive/gamemode",
-        "version": "ce6fe122f3"
-    },
     "httplib": {
         "find_args": "MODULE GLOBAL",
         "hash": "159ed94965018f2a371d45a3bfc1961e5fb1549e501ded70a6b4532d7fe99d0579c18b5195aff6e35f96f399b426cea2650ec9fb75ef80d4c9edeccb51f2e6c9",
@@ -114,15 +107,6 @@
         ],
         "repo": "eden-emulator/libadrenotools",
         "version": "8ba23b42d7"
-    },
-    "libusb": {
-        "find_args": "MODULE",
-        "hash": "98c5f7940ff06b25c9aa65aa98e23de4c79a4c1067595f4c73cc145af23a1c286639e1ba11185cd91bab702081f307b973f08a4c9746576dc8d01b3620a3aeb5",
-        "patches": [
-            "0001-netbsd-gettime.patch"
-        ],
-        "repo": "libusb/libusb",
-        "version": "v1.0.29"
     },
     "linkernsbypass": {
         "bundled": "true",

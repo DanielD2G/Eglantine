@@ -35,7 +35,6 @@ A copy of this handbook is [available online](https://github.com/notsapinho/Egla
 - **[Third Party](./ThirdParty.md)**
     - **[ES-DE](./ThirdParty.md#configuring-es-de)**
     - **[Repository](./ThirdParty.md#repository)**
-    - **[GameMode](./ThirdParty.md#configuring-gamemode)**
 
 ## Advanced
 
