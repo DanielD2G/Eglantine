@@ -1,0 +1,102 @@
+name: tests
+
+# Builds and runs the Catch2 suite (src/tests). The release workflow configures with YUZU_TESTS=OFF,
+# so this is the only place the tests run in CI.
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    branches:
+      - dev
+      - main
+    paths:
+      - "src/**"
+      - "CMakeLists.txt"
+      - "CMakeModules/**"
+      - "externals/**"
+      - ".patch/**"
+      - "cpmfile.json"
+      - "tools/ci/**"
+      - ".github/workflows/tests.yml"
+
+permissions:
+  contents: read
+
+# Only the newest commit's result matters: a new push cancels the running one.
+concurrency:
+  group: tests-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Same clang as the release builds (release-binaries.yml).
+  LLVM_VERSION: "23"
+
+jobs:
+  tests:
+    name: Linux tests
+    runs-on: ubuntu-24.04
+    timeout-minutes: 120
+    env:
+      CCACHE_DIR: ${{ github.workspace }}/.ccache
+      CCACHE_MAXSIZE: 2000M
+      CCACHE_BASEDIR: ${{ github.workspace }}
+      CCACHE_NOHASHDIR: "true"
+      CCACHE_COMPILERCHECK: content
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v5
+
+      - name: Install Linux dependencies
+        run: bash tools/ci/linux-deps.sh "$LLVM_VERSION"
+
+      - name: Cache CPM downloads
+        uses: actions/cache@v5
+        with:
+          path: .cache/cpm
+          key: cpm-${{ runner.os }}-${{ runner.arch }}-${{ hashFiles('cpmfile.json', 'CMakeLists.txt', 'src/**/CMakeLists.txt') }}
+          restore-keys: |
+            cpm-${{ runner.os }}-${{ runner.arch }}-
+
+      - name: Restore compiler objects
+        uses: actions/cache/restore@v5
+        with:
+          path: .ccache
+          key: objects/tests-linux/${{ github.sha }}
+          restore-keys: |
+            objects/tests-linux/
+
+      # No frontends: the test binary links common, core, input_common and video_core only.
+      - name: Configure
+        run: |
+          cmake -S . -B build/tests -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DBUILD_TESTING=ON \
+            -DYUZU_TESTS=ON \
+            -DENABLE_QT=OFF \
+            -DYUZU_CMD=OFF \
+            -DYUZU_ROOM=OFF \
+            -DYUZU_ROOM_STANDALONE=OFF \
+            -DUSE_DISCORD_PRESENCE=OFF \
+            -DYUZU_USE_BUNDLED_SDL3=ON \
+            -DVulkanHeaders_FORCE_BUNDLED=ON \
+            -DVulkanUtilityLibraries_FORCE_BUNDLED=ON \
+            -DUSE_CCACHE=ON \
+            "-DCMAKE_C_COMPILER=clang-$LLVM_VERSION" \
+            "-DCMAKE_CXX_COMPILER=clang++-$LLVM_VERSION"
+
+      - name: Build
+        run: |
+          ccache --zero-stats > /dev/null
+          cmake --build build/tests --target tests --parallel
+          ccache --show-stats
+
+      - name: Save compiler objects
+        if: always()
+        uses: actions/cache/save@v5
+        with:
+          path: .ccache
+          key: objects/tests-linux/${{ github.sha }}
+
+      - name: Run tests
+        working-directory: build/tests
+        run: ctest --output-on-failure

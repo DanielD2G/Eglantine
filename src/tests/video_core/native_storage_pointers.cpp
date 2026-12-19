@@ -12,7 +12,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#ifdef HAS_OPENGL
 #include "shader_recompiler/backend/glsl/emit_glsl.h"
+#endif
 #include "shader_recompiler/backend/spirv/emit_spirv.h"
 #include "shader_recompiler/environment.h"
 #include "shader_recompiler/exception.h"
@@ -265,6 +267,8 @@ TEST_CASE("Native storage pointers: the SPIR-V selection stays inside the bindin
     REQUIRE(CountInstructions(code, 68) == 6 * num_buffers);
 }
 
+// The GLSL backend is only built with ENABLE_OPENGL (off on macOS and Android).
+#ifdef HAS_OPENGL
 TEST_CASE("Native storage pointers: the GLSL selection stays inside the binding",
           "[video_core][native_storage_pointers]") {
     NativeProgram fixture;
@@ -274,3 +278,4 @@ TEST_CASE("Native storage pointers: the GLSL selection stays inside the binding"
         REQUIRE(glsl.find("_ssbo" + std::to_string(index) + ".length()") != std::string::npos);
     }
 }
+#endif

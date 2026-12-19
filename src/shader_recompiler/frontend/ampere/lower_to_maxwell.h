@@ -915,15 +915,19 @@ case 0x311: { // F2I.FTZ.U64.TRUNC, per nvdisasm: Maxwell's F2I gives 32 bits, s
             multiply_low(insn.Bits(24, 8), insn.Bits(32, 8), insn.Bits(64, 8), false);
             break;
         }
-        case 0x2a5: { // UIMAD.WIDE.U32 UR(d):UR(d+1) = URa * URb + URc:UR(c+1)
-            const u32 a = uniform_register(insn.Bits(24, 8)), b = uniform_register(insn.Bits(32, 8));
+        case 0x2a5: case 0x8a5: { // UIMAD.WIDE.U32 UR(d):UR(d+1) = URa * (URb or imm) + URc:UR(c+1)
+            const bool immediate = opcode == 0x8a5;
+            const u32 a = uniform_register(insn.Bits(24, 8));
+            const u32 b = immediate ? 248U : uniform_register(insn.Bits(32, 8));
             const u32 c = insn.Bits(64, 8);
             const u32 c_low = uniform_register(c), c_high = c == 63 ? 255U : uniform_register(c + 1);
             const u32 d_low = uniform_register(insn.Bits(16, 8)), d_high = uniform_register(insn.Bits(16, 8) + 1);
-            if (native_predicate != 7 || (insn.words[1] & ~0xffU) || (insn.words[2] & ~0xffU) != 0x0f8e0000 ||
+            if (native_predicate != 7 || (!immediate && (insn.words[1] & ~0xffU)) ||
+                (insn.words[2] & ~0xffU) != 0x0f8e0000 ||
                 (insn.Bits(16, 8) & 1) || (c != 63 && (c & 1)) || a == ~0U || b == ~0U || c_low == ~0U ||
                 c_high == ~0U || d_low == ~0U || d_high == ~0U || d_low == 255)
                 return fail(index, "native uniform wide multiply mode");
+            if (immediate) mov_imm(b, insn.words[1]); // as IMAD.WIDE's immediate form
             // High word in R253 (base-2^16 long multiplication, as IMAD.HI), low word in R250.
             xmad(250, a, b, 255, false, false, 0, false);
             xmad(251, a, b, 250, true, false, 2, false);
@@ -1325,16 +1329,18 @@ case 0x311: { // F2I.FTZ.U64.TRUNC, per nvdisasm: Maxwell's F2I gives 32 bits, s
                 (u64{insn.Bits(81, 3)} << 48));
             break;
         }
-        case 0x98e: { // RED.E.{ADD..XOR}.STRONG.GPU U32 (op in bits 87-89), register address.
-            if ((insn.words[2] & ~0x0380003fU) == 0x0c10e100 && insn.Bits(24, 8) == 255) {
-                // [URa + offset]: a uniform 64-bit address with a signed byte offset.
+        case 0x98e: { // RED.E.{ADD..XOR}.STRONG.GPU (op in bits 87-89, type 73-75), register address.
+            if ((insn.words[2] & ~0x03800e3fU) == 0x0c10e100 && insn.Bits(24, 8) == 255) {
+                // [URa + offset]: a uniform 64-bit address with a signed byte offset (Zelda: Ocarina
+                // of Time's compute passes add F32 there).
                 const u32 address = uniform_register(insn.Bits(64, 6));
                 const s32 offset = static_cast<s32>(insn.Bits(40, 24) << 8) >> 8;
-                if (address == ~0U || (address & 1) || offset < -0x80000 || offset > 0x7ffff)
+                const u32 type = insn.Bits(73, 3);
+                if (address == ~0U || (address & 1) || type > 5 || offset < -0x80000 || offset > 0x7ffff)
                     return fail(index, "native global reduction uniform address");
                 emit(0xebf8000000000000ULL | predicate | insn.Bits(32, 8) | (u64{address} << 8) |
-                     (u64{insn.Bits(87, 3)} << 23) | (u64{static_cast<u32>(offset) & 0xfffff} << 28) |
-                     (u64{1} << 48));
+                     (u64{type} << 20) | (u64{insn.Bits(87, 3)} << 23) |
+                     (u64{static_cast<u32>(offset) & 0xfffff} << 28) | (u64{1} << 48));
                 break;
             }
             // Register address with a signed offset, any type (bits 73-75) and op (87-90); bit 72 = 64-bit address.
@@ -2299,45 +2305,57 @@ case 0x311: { // F2I.FTZ.U64.TRUNC, per nvdisasm: Maxwell's F2I gives 32 bits, s
             }
             break;
         }
-        case 0xb63: { // TLD4 (gather), 2D without depth compare; component at bits 87-88.
+        case 0xb63: { // TLD4 (gather): 2D, 2D array or cube, optionally depth-compared.
             const u32 mask = insn.Bits(72, 4), second_dest = insn.Bits(64, 8);
             const u32 source_a = insn.Bits(24, 8), source_b = insn.Bits(32, 8);
             const u32 binding = insn.Bits(54, 5);
             const u32 offset_mode = insn.Bits(76, 2);
-            const u32 operands = 2 + (offset_mode == 1 ? 1 : offset_mode == 2 ? 2 : 0);
-            const u32 in_a = (operands + 1) / 2;
+            const u32 dimension = insn.Bits(61, 3);
+            const bool depth_compare = insn.Bits(78, 1) != 0;
+            // Native dimension 1 = 2D, 5 = 2D array, 3 = cube; Maxwell's texture type 2, 3, 6.
+            const u32 maxwell_type = dimension == 1 ? 2U : dimension == 5 ? 3U : dimension == 3 ? 6U : 0U;
+            const u32 coordinates = dimension == 1 ? 2U : 3U;
+            const u32 offsets = offset_mode == 1 ? 1U : offset_mode == 2 ? 2U : 0U;
+            // Operands in order: [layer] u v [w], then the offsets and the depth reference; the
+            // first two are in Ra, Ra+1 and the rest from Rb (with two in all: Ra and Rb).
+            const u32 operands = coordinates + offsets + (depth_compare ? 1U : 0U);
+            const auto operand = [&](u32 k) -> u32 {
+                const u32 base = operands <= 2 ? (k == 0 ? source_a : source_b)
+                                               : (k < 2 ? source_a : source_b);
+                if (base == 255) return 255;
+                return operands <= 2 ? base : (k < 2 ? base + k : base + k - 2);
+            };
             const u32 components = static_cast<u32>(std::popcount(mask));
             const bool split = second_dest != 255;
             const u32 scratch_start = uses_uniform_bank ? 216U : 246U;
             const u32 first_outputs = split ? std::min(2U, components) : components;
-            // The operand split below is the .SCR packing (bit 60). Bits 78-80 are the depth
-            // compare and the .F16 precision field (Mesa NAK, sm70_encode.rs); bit 91 has no
-            // known meaning on this form. Anything else is rejected rather than lowered as if
-            // the bits were clear.
-            if (insn.Bits(61, 3) != 1 || offset_mode == 3 || !insn.Bits(60, 1) || insn.Bits(78, 3) ||
-                insn.Bits(91, 1) || insn.Bits(81, 3) != 7 || insn.Bits(59, 1) ||
-                insn.Bits(40, 14) > 0x1fff || binding >= 18 || insn.Bits(89, 1) || mask == 0 ||
-                (source_a != 255 && source_a + in_a > scratch_start) ||
-                (source_b != 255 && source_b + operands - in_a > scratch_start) ||
+            bool operands_fit = true;
+            for (u32 k = 0; k < operands; ++k) {
+                if (operand(k) != 255 && operand(k) >= scratch_start) operands_fit = false;
+            }
+            // .SCR packing (bit 60) only; bits 79-80 (.F16 precision) and 91 are not modelled.
+            if (maxwell_type == 0 || offset_mode == 3 || (offsets && maxwell_type == 6) ||
+                !insn.Bits(60, 1) || insn.Bits(79, 2) || insn.Bits(91, 1) ||
+                insn.Bits(81, 3) != 7 || insn.Bits(59, 1) || insn.Bits(40, 14) > 0x1fff ||
+                binding >= 18 || insn.Bits(89, 1) || mask == 0 || !operands_fit ||
                 (dest != 255 && dest + first_outputs > scratch_start) ||
                 (split && components > 2 && second_dest + components - 2 > scratch_start) ||
                 (result.required_texture_buffer != ~0U && result.required_texture_buffer != binding))
                 return fail(index, "native texture gather mode");
             result.required_texture_buffer = binding;
-            // Native operands split across Ra/Rb; Maxwell takes contiguous coordinates and
-            // a separate register list for AOFFI's one or PTP's two packed offset words.
-            for (u32 i = 0; i < operands; ++i) {
-                const u32 first = i < in_a ? source_a : source_b;
-                const u32 source = first == 255 ? 255U : first + (i < in_a ? i : i - in_a);
-                const u32 target = i < 2 ? 250 + i : 246 + i - 2;
+            // Maxwell: coordinates contiguous from Ra (R250..), offsets then reference from Rb (R246..).
+            const auto copy = [&](u32 target, u32 source) {
                 emit(0x5c98000000000000ULL | predicate | target | (u64{15} << 39) |
                      (u64{source} << 20));
-            }
+            };
+            for (u32 k = 0; k < operands; ++k)
+                copy(k < coordinates ? 250 + k : 246 + k - coordinates, operand(k));
+            const bool has_meta = operands > coordinates;
             emit(0xc800000000000000ULL | predicate | 250 | (u64{250} << 8) |
-                  (u64{offset_mode == 0 ? 255U : 246U} << 20) |
-                  (u64{2} << 28) | (u64{mask} << 31) | (u64{insn.Bits(40, 14)} << 36) |
-                  (u64{insn.Bits(90, 1)} << 49) | (u64{7} << 51) |
-                  (u64{offset_mode} << 54) | (u64{insn.Bits(87, 2)} << 56));
+                  (u64{has_meta ? 246U : 255U} << 20) |
+                  (u64{maxwell_type} << 28) | (u64{mask} << 31) | (u64{insn.Bits(40, 14)} << 36) |
+                  (u64{insn.Bits(90, 1)} << 49) | (u64{depth_compare ? 1U : 0U} << 50) |
+                  (u64{7} << 51) | (u64{offset_mode} << 54) | (u64{insn.Bits(87, 2)} << 56));
             for (u32 i = 0; i < components; ++i) {
                 u32 target = 255;
                 if (!split || i < 2) target = dest == 255 ? 255U : static_cast<u32>(dest) + i;
@@ -2418,6 +2436,10 @@ case 0x311: { // F2I.FTZ.U64.TRUNC, per nvdisasm: Maxwell's F2I gives 32 bits, s
             // This operand layout differs from the general form's (u, v | handle), so a scalar 2D
             // TEX.B this path does not take is rejected rather than read in the other layout.
             if ((insn.words[1] & 0xffffff00U) != 0x38000000U) goto native_bindless_texture;
+            // A depth-compare sample (bit 78) takes the general form: Rd at 16-23 gets the result,
+            // u, v in Ra, Ra+1, then the handle and the reference in Rb, Rb+1 (in Zelda: Ocarina of
+            // Time's shadowed scene the handle comes from LDG and the reference from FADD).
+            if (insn.Bits(78, 1)) goto native_bindless_texture;
             const u32 tex_u = insn.Bits(16, 8), tex_v = insn.Bits(24, 8);
             const u32 descriptor = insn.Bits(32, 8);
             const u32 mask = insn.Bits(72, 4), sample_dest = insn.Bits(64, 8);
@@ -3014,11 +3036,55 @@ case 0x311: { // F2I.FTZ.U64.TRUNC, per nvdisasm: Maxwell's F2I gives 32 bits, s
         }
         case 0x923: // ISBERD map read: geometry vertex index to attribute handle. ALD takes the index
                     // itself (Maxwell ISBERD in this mode is a copy), so this is a move.
-            if (!geometry_stage) return fail(index, "native stage buffer read outside geometry stage");
+            if (!geometry_stage && insn.Bits(74, 6) == 0x0e && !insn.Bits(64, 8) &&
+                !(insn.words[2] & ~0x3800U) && !insn.Bits(56, 8)) {
+                // Access 3, 32-bit, no skew, input: an attribute read at Ra + imm, Maxwell's ALD
+                // with an index register.
+                const u32 entry = insn.Bits(24, 8), immediate = insn.Bits(40, 16);
+                if (immediate % 4 || immediate >= 0x400 || dest >= 250)
+                    return fail(index, "native stage buffer read address");
+                emit(0xefd8000000000000ULL | predicate | dest | (u64{entry} << 8) |
+                     (u64{immediate} << 20) | (u64{255} << 39));
+                break;
+            }
+            if (!geometry_stage) {
+                // Vertex shaders read the map at RZ (with the 75-78 mode bits set) for the handle of
+                // their own vertex: ALD there ignores the index, so any value works and 0 is Maxwell's.
+                if (insn.Bits(24, 8) != 255 || insn.Bits(32, 32) || (insn.words[2] & ~0x7800U))
+                    return fail(index, "native stage buffer read outside geometry stage");
+                mov_imm(static_cast<u32>(dest), 0);
+                break;
+            }
             if (insn.Bits(32, 32) || insn.words[2] || insn.Bits(24, 8) == 255)
                 return fail(index, "native stage buffer read mode");
             emit(base(0x5c98000000000000ULL) | (u64{15} << 39) | (u64{insn.Bits(24, 8)} << 20));
             break;
+        case 0x927: { // ISBEWR: internal stage buffer write, ISBERD's store (Eden-NS2's Ampere table).
+            // Data Rb (32-39) to entry Ra (24-31) + imm (40-55); type 74-75, access 76-77, skew 78,
+            // output 79. Access 3 is an output attribute store: AST indexed by Ra; .SKEW (each lane
+            // its own vertex's entry) is what AST does anyway. Access 0 writes the vertex map that
+            // ISBERD reads as identity, so it has nothing to change.
+            const u32 entry = insn.Bits(24, 8), data = insn.Bits(32, 8), immediate = insn.Bits(40, 16);
+            const u32 access = insn.Bits(76, 2);
+            if (insn.Bits(16, 8) || insn.Bits(56, 8) || (insn.words[2] & ~0xfc00U) ||
+                !insn.Bits(79, 1) || (access != 0 && access != 3) ||
+                (access == 3 && insn.Bits(74, 2) != 2))
+                return fail(index, "native stage buffer write mode");
+            if (access == 0) break;
+            if (immediate % 4 || (entry != 255 && entry >= 250))
+                return fail(index, "native stage buffer write address");
+            // Past Maxwell's 0x400-byte attribute space (Zelda: Ocarina of Time writes 0x418):
+            // nothing can hold it, so the store is dropped rather than the whole program.
+            if (immediate >= 0x400) break;
+            u32 value_reg = data;
+            if (value_reg == 255) {
+                mov_imm(250, 0);
+                value_reg = 250;
+            }
+            emit(0xeff0000000000000ULL | predicate | value_reg | (u64{entry} << 8) |
+                 (u64{immediate} << 20) | (u64{255} << 39));
+            break;
+        }
         case 0x34e: { // LEPC: 64-bit address of the next instruction
             // Only seen in geometry shader prologues, where the address is consumed by opcode 0x357
             // and the registers are overwritten right after. Native code addresses mean nothing in
@@ -3356,12 +3422,16 @@ case 0x311: { // F2I.FTZ.U64.TRUNC, per nvdisasm: Maxwell's F2I gives 32 bits, s
                 // ISETP.EX: the high word of a 64-bit compare, the low word's result in the
                 // predicate at 68-71. EQ is (a == b AND low), NE (a != b OR low), the orderings
                 // (a strictly-ordered b) OR (a == b AND low); the first destination takes the
-                // result and the second its complement. The instruction's own input must be PT.
+                // result and the second its complement, each then combined (bits 74-75) with the
+                // instruction's own input predicate (87-90).
                 const u32 ex_compare = insn.Bits(76, 3);
                 const u32 first = insn.Bits(81, 3), second = insn.Bits(84, 3);
                 const u32 guard = native_predicate & 7;
-                if (ex_compare == 0 || ex_compare == 7 || insn.Bits(87, 4) != 7 ||
-                    insn.Bits(74, 2) || (first == second && first != 7)) {
+                const u32 ex_combine = insn.Bits(74, 2);
+                const u32 ex_input = insn.Bits(87, 3);
+                const bool plain_input = insn.Bits(87, 4) == 7 && ex_combine == 0;
+                if (ex_compare == 0 || ex_compare == 7 || ex_combine == 3 ||
+                    (first == second && first != 7)) {
                     return fail(index, "native extended integer comparison");
                 }
                 const u32 ea = operand(0, false), eb = operand(1, false);
@@ -3371,7 +3441,7 @@ case 0x311: { // F2I.FTZ.U64.TRUNC, per nvdisasm: Maxwell's F2I gives 32 bits, s
                     emit(0x5b60000000000000ULL | predicate | 7 | (u64{target} << 3) | (u64{x} << 8) |
                          (u64{y} << 20) | input | (u64{combine} << 45) | sign | (u64{compare} << 49));
                 };
-                if ((ex_compare == 2 || ex_compare == 5) && second == 7) {
+                if (plain_input && (ex_compare == 2 || ex_compare == 5) && second == 7) {
                     // Maxwell's own combine with the low predicate.
                     isetp(first, ea, eb, ex_compare, low, ex_compare == 5 ? 1U : 0U);
                     break;
@@ -3381,7 +3451,10 @@ case 0x311: { // F2I.FTZ.U64.TRUNC, per nvdisasm: Maxwell's F2I gives 32 bits, s
                 // for every step. The outputs copy it (RZ == RZ AND scratch, and AND !scratch), the
                 // one that is also the guard last.
                 u32 scratch = 6;
-                while (scratch == guard || scratch == first || scratch == second) --scratch;
+                while (scratch == guard || scratch == first || scratch == second ||
+                       (!plain_input && scratch == ex_input)) {
+                    --scratch;
+                }
                 const u64 from_scratch = u64{scratch} << 39;
                 save_predicate(1U << scratch);
                 if (ex_compare == 2 || ex_compare == 5) {
@@ -3390,10 +3463,18 @@ case 0x311: { // F2I.FTZ.U64.TRUNC, per nvdisasm: Maxwell's F2I gives 32 bits, s
                     isetp(scratch, ea, eb, 2, low, 0);
                     isetp(scratch, ea, eb, ex_compare <= 3 ? 1U : 4U, from_scratch, 1); // LT/LE: LT, GT/GE: GT
                 }
-                const bool second_first = first == guard;
-                for (const u32 output : {second_first ? 1U : 0U, second_first ? 0U : 1U}) {
-                    const u32 target = output ? second : first;
-                    if (target != 7) isetp(target, 255, 255, 2, from_scratch | (u64{output} << 42), 0);
+                if (plain_input) {
+                    const bool second_first = first == guard;
+                    for (const u32 output : {second_first ? 1U : 0U, second_first ? 0U : 1U}) {
+                        const u32 target = output ? second : first;
+                        if (target != 7) isetp(target, 255, 255, 2, from_scratch | (u64{output} << 42), 0);
+                    }
+                } else {
+                    // PSETP writes both at once: A = (scratch OP input) AND PT, B = (!scratch OP
+                    // input) AND PT.
+                    emit(0x5090000000000000ULL | predicate | second | (u64{first} << 3) |
+                         (u64{scratch} << 12) | (u64{ex_combine} << 24) | (u64{ex_input} << 29) |
+                         (u64{insn.Bits(90, 1)} << 32) | (u64{7} << 39));
                 }
                 restore_predicate(1U << scratch);
                 break;

@@ -301,6 +301,27 @@ Core::SystemResultStatus EmulationSession::InitializeEmulation(const std::string
         filter.ParseFilterString(Settings::values.log_filter.GetValue());
         Common::Log::SetGlobalFilter(filter);
     }
+    {
+        // Android apps can't be given environment variables: the diagnostic EDEN_* switches come
+        // from lines of KEY=VALUE in nx2_env in the log folder, if it exists.
+        const auto path = Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir) / "nx2_env";
+        if (std::FILE* file = std::fopen(Common::FS::PathToUTF8String(path).c_str(), "r")) {
+            char line[512];
+            while (std::fgets(line, sizeof(line), file)) {
+                std::string entry{line};
+                while (!entry.empty() && (entry.back() == '\n' || entry.back() == '\r')) {
+                    entry.pop_back();
+                }
+                const auto equals = entry.find('=');
+                if (entry.empty() || entry[0] == '#' || equals == std::string::npos) {
+                    continue;
+                }
+                setenv(entry.substr(0, equals).c_str(), entry.substr(equals + 1).c_str(), 1);
+                LOG_INFO(Frontend, "nx2_env: {}", entry);
+            }
+            std::fclose(file);
+        }
+    }
     Settings::LogSettings();
     m_system.HIDCore().ReloadInputDevices();
     m_system.SetFrontendAppletSet({

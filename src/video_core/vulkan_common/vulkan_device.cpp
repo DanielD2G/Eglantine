@@ -584,7 +584,9 @@ Device::Device(VkInstance instance_, vk::PhysicalDevice physical_, VkSurfaceKHR 
                                VK_KHR_SHADER_ATOMIC_INT64_EXTENSION_NAME);
         features.shader_atomic_int64.shaderBufferInt64Atomics = false;
         features.shader_atomic_int64.shaderSharedInt64Atomics = false;
-        features.features.shaderInt64 = false;
+        // Plain 64-bit integers stay on: Switch 2 shaders address global memory with 64-bit
+        // pointers, and without them those loads and stores are dropped (a black screen in
+        // Zelda: Ocarina of Time). Adreno 7xx/8xx drivers handle them; only the atomics broke.
         LOG_WARNING(Render_Vulkan, "Qualcomm drivers have broken workgroup memory explicit layout.");
         RemoveExtensionFeature(extensions.workgroup_memory_explicit_layout,
                                features.workgroup_memory_explicit_layout,
