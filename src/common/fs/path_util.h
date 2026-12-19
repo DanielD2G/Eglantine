@@ -76,17 +76,6 @@ enum EmuPath {
  */
 [[nodiscard]] bool ValidatePath(const std::filesystem::path& path);
 
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] bool ValidatePath(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return ValidatePath(ToU8String(path));
-    } else {
-        return ValidatePath(std::filesystem::path{path});
-    }
-}
-#endif
-
 /**
  * Concatenates two filesystem paths together.
  *
@@ -103,23 +92,6 @@ template <typename Path>
 [[nodiscard]] std::filesystem::path ConcatPath(const std::filesystem::path& first,
                                                const std::filesystem::path& second);
 
-#ifdef _WIN32
-template <typename Path1, typename Path2>
-[[nodiscard]] std::filesystem::path ConcatPath(const Path1& first, const Path2& second) {
-    using ValueType1 = typename Path1::value_type;
-    using ValueType2 = typename Path2::value_type;
-    if constexpr (IsChar<ValueType1> && IsChar<ValueType2>) {
-        return ConcatPath(ToU8String(first), ToU8String(second));
-    } else if constexpr (IsChar<ValueType1> && !IsChar<ValueType2>) {
-        return ConcatPath(ToU8String(first), second);
-    } else if constexpr (!IsChar<ValueType1> && IsChar<ValueType2>) {
-        return ConcatPath(first, ToU8String(second));
-    } else {
-        return ConcatPath(std::filesystem::path{first}, std::filesystem::path{second});
-    }
-}
-#endif
-
 /**
  * Safe variant of ConcatPath that takes in a base path and an offset path from the given base path.
  *
@@ -135,23 +107,6 @@ template <typename Path1, typename Path2>
 [[nodiscard]] std::filesystem::path ConcatPathSafe(const std::filesystem::path& base,
                                                    const std::filesystem::path& offset);
 
-#ifdef _WIN32
-template <typename Path1, typename Path2>
-[[nodiscard]] std::filesystem::path ConcatPathSafe(const Path1& base, const Path2& offset) {
-    using ValueType1 = typename Path1::value_type;
-    using ValueType2 = typename Path2::value_type;
-    if constexpr (IsChar<ValueType1> && IsChar<ValueType2>) {
-        return ConcatPathSafe(ToU8String(base), ToU8String(offset));
-    } else if constexpr (IsChar<ValueType1> && !IsChar<ValueType2>) {
-        return ConcatPathSafe(ToU8String(base), offset);
-    } else if constexpr (!IsChar<ValueType1> && IsChar<ValueType2>) {
-        return ConcatPathSafe(base, ToU8String(offset));
-    } else {
-        return ConcatPathSafe(std::filesystem::path{base}, std::filesystem::path{offset});
-    }
-}
-#endif
-
 /**
  * Checks whether a given path is sandboxed within a given base path.
  *
@@ -162,23 +117,6 @@ template <typename Path1, typename Path2>
  */
 [[nodiscard]] bool IsPathSandboxed(const std::filesystem::path& base,
                                    const std::filesystem::path& path);
-
-#ifdef _WIN32
-template <typename Path1, typename Path2>
-[[nodiscard]] bool IsPathSandboxed(const Path1& base, const Path2& path) {
-    using ValueType1 = typename Path1::value_type;
-    using ValueType2 = typename Path2::value_type;
-    if constexpr (IsChar<ValueType1> && IsChar<ValueType2>) {
-        return IsPathSandboxed(ToU8String(base), ToU8String(path));
-    } else if constexpr (IsChar<ValueType1> && !IsChar<ValueType2>) {
-        return IsPathSandboxed(ToU8String(base), path);
-    } else if constexpr (!IsChar<ValueType1> && IsChar<ValueType2>) {
-        return IsPathSandboxed(base, ToU8String(path));
-    } else {
-        return IsPathSandboxed(std::filesystem::path{base}, std::filesystem::path{path});
-    }
-}
-#endif
 
 /**
  * Checks if a character is a directory separator (either a forward slash or backslash).
@@ -206,17 +144,6 @@ template <typename Path1, typename Path2>
  * @returns The filesystem path without any trailing directory separators.
  */
 [[nodiscard]] std::filesystem::path RemoveTrailingSeparators(const std::filesystem::path& path);
-
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] std::filesystem::path RemoveTrailingSeparators(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return RemoveTrailingSeparators(ToU8String(path));
-    } else {
-        return RemoveTrailingSeparators(std::filesystem::path{path});
-    }
-}
-#endif
 
 /**
  * Sets the directory used for application storage. Used on Android where we do not know internal
@@ -276,35 +203,6 @@ void SetEdenPath(EdenPath eden_path, const std::filesystem::path& new_path);
  */
 void CreateEdenPaths();
 
-#ifdef _WIN32
-template <typename Path>
-void SetEdenPath(EdenPath eden_path, const Path& new_path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        SetEdenPath(eden_path, ToU8String(new_path));
-    } else {
-        SetEdenPath(eden_path, std::filesystem::path{new_path});
-    }
-}
-#endif
-
-#ifdef _WIN32
-
-/**
- * Gets the path of the directory containing the executable of the current process.
- *
- * @returns The path of the directory containing the executable of the current process.
- */
-[[nodiscard]] std::filesystem::path GetExeDirectory();
-
-/**
- * Gets the path of the current user's %APPDATA% directory (%USERPROFILE%/AppData/Roaming).
- *
- * @returns The path of the current user's %APPDATA% directory.
- */
-[[nodiscard]] std::filesystem::path GetAppDataRoamingDirectory();
-
-#else
-
 /**
  * Gets the path of the directory specified by the #HOME environment variable.
  * If $HOME is not defined, it will attempt to query the user database in passwd instead.
@@ -324,8 +222,6 @@ void SetEdenPath(EdenPath eden_path, const Path& new_path) {
  * @returns The path where yuzu should store its data.
  */
 [[nodiscard]] std::filesystem::path GetDataDirectory(const std::string& env_name);
-
-#endif
 
 #ifdef __APPLE__
 

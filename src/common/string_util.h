@@ -65,12 +65,6 @@ bool SplitPath(const std::string& full_path, std::string* _pPath, std::string* _
 [[nodiscard]] std::u16string UTF8ToUTF16(std::string_view input);
 [[nodiscard]] std::u32string UTF8ToUTF32(std::string_view input);
 
-#ifdef _WIN32
-[[nodiscard]] std::string UTF16ToUTF8(std::wstring_view input);
-[[nodiscard]] std::wstring UTF8ToUTF16W(std::string_view str);
-
-#endif
-
 [[nodiscard]] std::u16string U16StringFromBuffer(const u16* input, std::size_t length);
 
 /**

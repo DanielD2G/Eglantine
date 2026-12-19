@@ -3,8 +3,6 @@
 
 #pragma once
 
-#ifndef _WIN32
-
 #include <signal.h>
 
 namespace Common {
@@ -15,5 +13,3 @@ namespace Common {
 int SigAction(int signum, const struct sigaction* act, struct sigaction* oldact);
 
 } // namespace Common
-
-#endif

@@ -1193,40 +1193,18 @@ else()
     target_sources(core PRIVATE internal_network/wifi_scanner_dummy.cpp)
 endif()
 
-if (WIN32)
-    target_compile_definitions(core PRIVATE _WIN32_WINNT=0x0A00 WINVER=0x0A00)
-
-    if(TARGET iw)
-        target_link_libraries(core PRIVATE iw)
-        message(STATUS "Linking 'core' with iw on Linux.")
-    endif()
-endif()
-
-if (MSVC)
-    target_compile_options(core PRIVATE
-        /we4242 # 'identifier': conversion from 'type1' to 'type2', possible loss of data
-        /we4244 # 'conversion': conversion from 'type1' to 'type2', possible loss of data
-        /we4245 # 'conversion': conversion from 'type1' to 'type2', signed/unsigned mismatch
-        /we4254 # 'operator': conversion from 'type1:field_bits' to 'type2:field_bits', possible loss of data
-        /we4800 # Implicit conversion from 'type' to bool. Possible information loss
-    )
-else()
-    target_compile_options(core PRIVATE
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wconversion>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-sign-conversion>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-cast-function-type>
-        $<$<CXX_COMPILER_ID:AppleClang,Clang>:-fsized-deallocation>)
-    # pre-clang19 will spam with "OH DID YOU MEAN THIS?" otherwise...
-    if (CXX_CLANG AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 20)
-        target_compile_options(core PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-cast-function-type-mismatch>)
-    endif()
+target_compile_options(core PRIVATE
+    $<$<COMPILE_LANGUAGE:C,CXX>:-Wconversion>
+    $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-sign-conversion>
+    $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-cast-function-type>
+    $<$<CXX_COMPILER_ID:AppleClang,Clang>:-fsized-deallocation>)
+# pre-clang19 will spam with "OH DID YOU MEAN THIS?" otherwise...
+if (CXX_CLANG AND CMAKE_CXX_COMPILER_VERSION VERSION_GREATER_EQUAL 20)
+    target_compile_options(core PRIVATE $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-cast-function-type-mismatch>)
 endif()
 
 target_include_directories(core PRIVATE ${OPUS_INCLUDE_DIRS})
 target_link_libraries(core PUBLIC common PRIVATE audio_core hid_core network video_core nx_tzdb tz)
-if (MSVC)
-    target_link_libraries(core PRIVATE getopt)
-endif()
 
 if (BOOST_NO_HEADERS)
     target_link_libraries(core PUBLIC Boost::container Boost::heap Boost::asio Boost::process Boost::crc)
@@ -1312,7 +1290,7 @@ else()
     target_sources(core PRIVATE hle/service/ssl/ssl_backend_none.cpp)
 endif()
 
-if (ENABLE_LTO AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT MSVC)
+if (ENABLE_LTO AND CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang")
     # Fibers can migrate between host threads; keep kernel TLS lookups outside LTO callers.
     set_source_files_properties(hle/kernel/kernel.cpp PROPERTIES COMPILE_OPTIONS -fno-lto)
 endif()

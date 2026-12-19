@@ -74,9 +74,7 @@ static GPUVendor GetGPU(const std::string& gpu_vendor_string) {
 }
 
 static OS DetectOS() {
-#if defined(_WIN32)
-    return OS::Windows;
-#elif defined(__FIREOS__)
+#if defined(__FIREOS__)
     return OS::FireOS;
 #elif defined(__ANDROID__)
     return OS::Android;

@@ -14,12 +14,8 @@
 #if defined(__ANDROID__)
 #include <android/log.h>
 #endif
-#ifdef _WIN32
-#include <windows.h> // For OutputDebugStringW
-#else
 #include <fcntl.h>
 #include <unistd.h>
-#endif
 
 #include <boost/algorithm/string/replace.hpp>
 #include <fmt/ranges.h>
@@ -176,37 +172,6 @@ struct DirectFormatArgs {
 
 /// @brief Backend that writes to stdout and with color
 struct ColorConsoleBackend final : public Backend {
-#ifdef _WIN32
-    explicit ColorConsoleBackend() noexcept {
-        console_handle = GetStdHandle(STD_ERROR_HANDLE);
-        GetConsoleScreenBufferInfo(console_handle, &original_info);
-    }
-    ~ColorConsoleBackend() noexcept override {
-        SetConsoleTextAttribute(console_handle, original_info.wAttributes);
-    }
-    void Write(const Entry& entry) noexcept override {
-        if (enabled && console_handle != INVALID_HANDLE_VALUE) {
-            WORD color = WORD([&entry]() {
-                switch (entry.log_level) {
-                case Level::Debug: return FOREGROUND_GREEN | FOREGROUND_BLUE; // Cyan
-                case Level::Info: return FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_BLUE; // Bright gray
-                case Level::Warning: return FOREGROUND_RED | FOREGROUND_GREEN | FOREGROUND_INTENSITY;
-                case Level::Error: return FOREGROUND_RED | FOREGROUND_INTENSITY;
-                case Level::Critical: return FOREGROUND_RED | FOREGROUND_BLUE | FOREGROUND_INTENSITY;
-                default: break;
-                }
-                return FOREGROUND_INTENSITY; // Grey
-            }());
-            SetConsoleTextAttribute(console_handle, color);
-            auto const df = GetDirectFormatArgs(entry);
-            std::fprintf(stdout, CCB_PRINTF_FMT "\n", df.time_seconds, df.time_fractional, df.class_name, df.level_name, entry.filename, entry.line_num, entry.function, entry.message);
-        }
-    }
-    void Flush() noexcept override {}
-    CONSOLE_SCREEN_BUFFER_INFO original_info = {};
-    HANDLE console_handle = INVALID_HANDLE_VALUE;
-    std::atomic_bool enabled = false;
-#else // ^^^ Windows vvv POSIX
     explicit ColorConsoleBackend() noexcept {}
     ~ColorConsoleBackend() noexcept override {}
     void Write(const Entry& entry) noexcept override {
@@ -233,7 +198,6 @@ struct ColorConsoleBackend final : public Backend {
     }
     void Flush() noexcept override {}
     std::atomic_bool enabled = false;
-#endif
 };
 
 #ifndef __OPENORBIS__
@@ -303,17 +267,6 @@ private:
     std::atomic_bool enabled = true;
 };
 #endif
-#ifdef _WIN32
-/// @brief Backend that writes to Visual Studio's output window
-struct DebuggerBackend final : public Backend {
-    explicit DebuggerBackend() noexcept = default;
-    ~DebuggerBackend() noexcept override = default;
-    void Write(const Entry& entry) noexcept override {
-        ::OutputDebugStringW(UTF8ToUTF16W(FormatLogMessage(entry)).c_str());
-    }
-    void Flush() noexcept override {}
-};
-#endif
 #ifdef __ANDROID__
 /// @brief Backend that writes to the Android logcat
 struct LogcatBackend : public Backend {
@@ -350,9 +303,6 @@ struct Impl {
         if (file_backend)
             lambda(static_cast<Backend&>(*file_backend));
 #endif
-#ifdef _WIN32
-        lambda(static_cast<Backend&>(debugger_backend));
-#endif
 #ifdef __ANDROID__
         lambda(static_cast<Backend&>(lc_backend));
 #endif
@@ -362,9 +312,6 @@ struct Impl {
     ColorConsoleBackend color_console_backend{};
 #ifndef __OPENORBIS__
     std::optional<FileBackend> file_backend;
-#endif
-#ifdef _WIN32
-    DebuggerBackend debugger_backend{};
 #endif
 #ifdef __ANDROID__
     LogcatBackend lc_backend{};

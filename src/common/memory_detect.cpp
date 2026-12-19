@@ -1,12 +1,6 @@
 // SPDX-FileCopyrightText: Copyright 2020 yuzu Emulator Project
 // SPDX-License-Identifier: GPL-2.0-or-later
 
-#ifdef _WIN32
-// clang-format off
-#include <windows.h>
-#include <sysinfoapi.h>
-// clang-format on
-#else
 #include <sys/types.h>
 #if defined(__APPLE__) || defined(__FreeBSD__)
 #include <sys/sysctl.h>
@@ -14,7 +8,6 @@
 #include <sys/sysinfo.h>
 #else
 #include <unistd.h>
-#endif
 #endif
 
 #include "common/memory_detect.h"
@@ -25,13 +18,7 @@ namespace Common {
 static MemoryInfo Detect() {
     MemoryInfo mem_info{};
 
-#ifdef _WIN32
-    MEMORYSTATUSEX memorystatus;
-    memorystatus.dwLength = sizeof(memorystatus);
-    GlobalMemoryStatusEx(&memorystatus);
-    mem_info.TotalPhysicalMemory = memorystatus.ullTotalPhys;
-    mem_info.TotalSwapMemory = memorystatus.ullTotalPageFile - mem_info.TotalPhysicalMemory;
-#elif defined(__APPLE__)
+#if defined(__APPLE__)
     u64 ramsize;
     struct xsw_usage vmusage;
     std::size_t sizeof_ramsize = sizeof(ramsize);
@@ -70,13 +57,7 @@ const MemoryInfo& GetMemInfo() {
 }
 
 u64 GetAvailableCommitMemory() {
-#ifdef _WIN32
-    MEMORYSTATUSEX status{};
-    status.dwLength = sizeof(status);
-    return GlobalMemoryStatusEx(&status) ? status.ullAvailPageFile : 0;
-#else
     return 0;
-#endif
 }
 
 } // namespace Common

@@ -26,11 +26,9 @@ struct ProxyPacket;
 
 class SocketBase {
 public:
-#ifndef _WIN32
     using SOCKET = int;
     static constexpr SOCKET INVALID_SOCKET = -1;
     static constexpr SOCKET SOCKET_ERROR = -1;
-#endif
 
     struct AcceptResult {
         std::unique_ptr<SocketBase> socket;
@@ -235,12 +233,6 @@ private:
     Errno BeginDontWait();
     /// Gives the host socket back the socket's mode once no call given FLAG_MSG_DONTWAIT runs
     void EndDontWait();
-#ifdef _WIN32
-    /// Whether a blocking call that failed with EAGAIN, having started at dont_wait_epoch epoch,
-    /// only did because calls given FLAG_MSG_DONTWAIT made the host socket nonblocking; if so,
-    /// waits for the host socket to block again, for the call to be retried.
-    bool WaitOutDontWait(u64 epoch);
-#endif
 
     /// Guards the host socket's mode, is_non_blocking and dont_wait_calls.
     std::mutex mode_mutex;

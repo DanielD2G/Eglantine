@@ -11,11 +11,6 @@
 #include <thread>
 #include <vector>
 
-#ifdef _WIN32
-#include <windows.h>
-#include <psapi.h>
-#endif
-
 #include <catch2/catch_test_macros.hpp>
 
 #include "common/fs/path_util.h"
@@ -112,88 +107,3 @@ TEST_CASE("Real VFS file names match the last nonempty path component", "[core][
         REQUIRE(file->GetName() == (components.empty() ? "" : components.back()));
     }
 }
-
-#ifdef _WIN32
-TEST_CASE("Real VFS enumerates Windows directory entries", "[core][vfs]") {
-    namespace fs = std::filesystem;
-    struct Fixture {
-        fs::path dir = fs::temp_directory_path() /
-                       ("eglantine-vfs-enumeration-" + std::to_string(GetCurrentProcessId()));
-        ~Fixture() {
-            std::error_code ec;
-            fs::remove(dir / L"file-link", ec);
-            fs::remove(dir / L"dir-link", ec);
-            fs::remove(dir / L"zero.bin", ec);
-            fs::remove(dir / L"\u00e1.bin", ec);
-            fs::remove(dir / L"nested", ec);
-            fs::remove(dir, ec);
-        }
-    } fixture;
-    REQUIRE(fs::create_directory(fixture.dir));
-    REQUIRE(fs::create_directory(fixture.dir / L"nested"));
-    std::ofstream{fixture.dir / L"zero.bin", std::ios::binary};
-    {
-        std::ofstream file{fixture.dir / L"\u00e1.bin", std::ios::binary};
-        file << "abc";
-        REQUIRE(file.good());
-    }
-
-    std::error_code ec;
-    fs::create_symlink(fixture.dir / L"\u00e1.bin", fixture.dir / L"file-link", ec);
-    const bool file_link_created = !ec;
-    ec.clear();
-    fs::create_directory_symlink(fixture.dir / L"nested", fixture.dir / L"dir-link", ec);
-    const bool dir_link_created = !ec;
-
-    FileSys::RealVfsFilesystem real_fs;
-    auto dir = real_fs.OpenDirectory(Common::FS::PathToUTF8String(fixture.dir));
-    REQUIRE(dir);
-    const auto files = dir->GetFiles();
-    const auto directories = dir->GetSubdirectories();
-    const std::vector<u8> expected{'a', 'b', 'c'};
-    REQUIRE(files.size() == 2 + static_cast<size_t>(file_link_created));
-    REQUIRE(directories.size() == 1 + static_cast<size_t>(dir_link_created));
-    for (const auto& file : files) {
-        REQUIRE(file);
-        if (file->GetName() == "zero.bin") {
-            REQUIRE(file->GetSize() == 0);
-        } else {
-            REQUIRE((file->GetName() == "\xc3\xa1.bin" || file->GetName() == "file-link"));
-            REQUIRE(file->GetSize() == 3);
-            REQUIRE(file->ReadAllBytes() == expected);
-        }
-    }
-    for (const auto& child : directories) {
-        REQUIRE((child->GetName() == "nested" || child->GetName() == "dir-link"));
-    }
-}
-
-TEST_CASE("Benchmark Real VFS metadata footprint", "[!benchmark][vfs][memory]") {
-    const auto private_bytes = [] {
-        PROCESS_MEMORY_COUNTERS_EX counters{};
-        counters.cb = sizeof(counters);
-        if (!GetProcessMemoryInfo(GetCurrentProcess(),
-                                  reinterpret_cast<PROCESS_MEMORY_COUNTERS*>(&counters),
-                                  sizeof(counters))) {
-            return size_t{};
-        }
-        return static_cast<size_t>(counters.PrivateUsage);
-    };
-
-    FileSys::RealVfsFilesystem fs;
-    constexpr size_t count = 200000;
-    std::vector<FileSys::VirtualFile> files;
-    files.reserve(count);
-    const size_t before = private_bytes();
-    for (size_t i = 0; i < count; ++i) {
-        files.push_back(FileSys::RealVfsCacheTestAccess::OpenKnownSize(
-            fs, "C:/virtual_romfs/content/levels/course/common/objects/textures/texture-" +
-                    std::to_string(i) + ".bin"));
-    }
-    const size_t after = private_bytes();
-    REQUIRE(before != 0);
-    REQUIRE(after >= before);
-    REQUIRE(files.size() == count);
-    std::printf("VFS metadata: %zu files, %zu bytes private increase\n", count, after - before);
-}
-#endif

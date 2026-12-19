@@ -114,9 +114,7 @@ std::optional<Asset> FindPlatformAsset(const std::vector<Asset>& assets, std::st
 std::optional<Asset> Release::GetPlatformAsset() const {
     // Release files are named eglantine-<platform> plus the package's extension; each build
     // updates to the package it came in.
-#if defined(_WIN32)
-    static constexpr std::array<std::string_view, 1> extensions{".zip"};
-#elif defined(__ANDROID__)
+#if defined(__ANDROID__)
     static constexpr std::array<std::string_view, 1> extensions{".apk"};
 #elif defined(__linux__)
     // The AppImage runtime sets APPIMAGE. The tar.gz build runs on the system's Qt instead, so
@@ -145,11 +143,7 @@ static inline u64 ParseIsoTimestamp(const std::string& iso) {
     if (ss.fail())
         return 0;
 
-#ifdef _WIN32
-    return static_cast<u64>(_mkgmtime(&tm));
-#else
     return static_cast<u64>(timegm(&tm));
-#endif
 }
 
 std::optional<Release> Release::FromJson(const nlohmann::json& json) {

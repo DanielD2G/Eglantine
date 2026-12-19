@@ -65,10 +65,6 @@ if(ENABLE_WERROR)
 
         set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} -Wno-error=unused -Wno-error=unused-function")
         set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -Wno-error=unused -Wno-error=unused-function")
-    elseif(MSVC)
-        # Windows Specifically
-        set(CMAKE_C_FLAGS "${CMAKE_C_FLAGS} /wd4100 /wd4101")
-        set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /wd4100 /wd4101")
     endif()
 endif()
 
@@ -78,80 +74,11 @@ option(ENABLE_LSFG "Enable frame generation (LSFG and FSR 3 Fluid Motion)" ON)
 
 option(ENABLE_RESHADE "Enable ReShade FX post-processing effects" ON)
 
-if (MSVC AND ARCHITECTURE_x86)
-    message(FATAL_ERROR "Attempting to build with the x86 environment is not supported. \
-        This can typically happen if you used the Developer Command Prompt from the start menu; \
-        instead, run vcvars64.bat directly, located at C:/Program Files/Microsoft Visual Studio/2022/Community/VC/Auxiliary/Build/vcvars64.bat")
-endif()
-
-if (CXX_CLANG_CL)
-    # clang-cl prints literally 10000+ warnings without this
-    add_compile_options(
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-unused-command-line-argument>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-unsafe-buffer-usage>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-unused-value>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-extra-semi-stmt>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-sign-conversion>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-reserved-identifier>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-deprecated-declarations>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-cast-function-type-mismatch>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-c99-extensions>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-c++17-compat>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-c++11-compat-reserved-user-defined-literal>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-c++11-compat-deprecated-writable-strings>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-c++11-compat-pedantic>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-c++11-compat>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-c++0x-compat>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-c++98-c++11-compat-binary-literal>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-c++98-compat-pedantic>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-c++98-compat>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-c99-compat>
-        $<$<COMPILE_LANGUAGE:C,CXX>:/EHsc>)
-    # REQUIRED CPU features IN Windows-amd64
-    if (ARCHITECTURE_x86_64)
-        add_compile_options(
-            $<$<COMPILE_LANGUAGE:C,CXX>:-msse4.1>
-            $<$<COMPILE_LANGUAGE:C,CXX>:-mcx16>
-        )
-    endif()
-endif()
-
-# Disable Warnings as Errors for MSVC
-if (MSVC AND NOT CXX_CLANG)
-    # This was dripping into spirv, being overriden, and causing cl flag override warning
-    # set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} /W3 /WX-")
-    set(CMAKE_CXX_FLAGS_INIT "${CMAKE_CXX_FLAGS_INIT} /W3 /WX-")
-endif()
-
-# Set runtime library to MD/MDd for all configurations
-if(MSVC)
-    if (YUZU_USE_BUNDLED_QT AND ARCHITECTURE_arm64)
-        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
-        set(libflag MT)
-    else()
-        set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
-        set(libflag MD)
-    endif()
-
-    # Force all projects (including external dependencies) to use the same runtime
-    set(CMAKE_CXX_FLAGS_RELEASE "${CMAKE_CXX_FLAGS_RELEASE} /${libflag}")
-    set(CMAKE_CXX_FLAGS_DEBUG "${CMAKE_CXX_FLAGS_DEBUG} /${libflag}d")
-    set(CMAKE_C_FLAGS_RELEASE "${CMAKE_C_FLAGS_RELEASE} /${libflag}")
-    set(CMAKE_C_FLAGS_DEBUG "${CMAKE_C_FLAGS_DEBUG} /${libflag}d")
-
-    # Add this to ensure Cubeb uses the same runtime
-    add_compile_options(
-        $<$<COMPILE_LANGUAGE:C,CXX>:$<$<CONFIG:Debug>:/${libflag}d>>
-        $<$<COMPILE_LANGUAGE:C,CXX>:$<$<CONFIG:Release>:/${libflag}>>
-        $<$<COMPILE_LANGUAGE:C,CXX>:$<$<CONFIG:RelWithDebInfo>:/${libflag}>>
-        $<$<COMPILE_LANGUAGE:C,CXX>:$<$<CONFIG:MinSizeRel>:/${libflag}>>)
-endif()
-
 # TODO(crueter): Cleanup, each dep that has a bundled option should allow to choose between bundled, external, system
 option(ENABLE_CUBEB "Enables the cubeb audio backend" ON)
 
 set(EXT_DEFAULT OFF)
-if (MSVC OR ANDROID)
+if (ANDROID)
     set(EXT_DEFAULT ON)
 endif()
 
@@ -159,12 +86,12 @@ option(YUZU_USE_BUNDLED_SDL3 "Download bundled SDL3 build" ${EXT_DEFAULT})
 
 # ffmpeg
 option(YUZU_USE_BUNDLED_FFMPEG "Download bundled FFmpeg" ${EXT_DEFAULT})
-cmake_dependent_option(YUZU_USE_EXTERNAL_FFMPEG "Build FFmpeg from external source" "${SOLARIS}" "NOT WIN32 AND NOT ANDROID" OFF)
+cmake_dependent_option(YUZU_USE_EXTERNAL_FFMPEG "Build FFmpeg from external source" "${SOLARIS}" "NOT ANDROID" OFF)
 
 # FreeBSD 15+ has libusb, versions below should disable it
 cmake_dependent_option(ENABLE_LIBUSB "Enable the use of LibUSB" ON "WIN32 OR LINUX OR FREEBSD OR APPLE" OFF)
 
-cmake_dependent_option(ENABLE_OPENGL "Enable OpenGL" ON "NOT (WIN32 AND ARCHITECTURE_arm64) AND NOT APPLE AND NOT ANDROID" OFF)
+cmake_dependent_option(ENABLE_OPENGL "Enable OpenGL" ON "NOT APPLE AND NOT ANDROID" OFF)
 mark_as_advanced(FORCE ENABLE_OPENGL)
 
 option(ENABLE_WEB_SERVICE "Enable web services (telemetry, etc.)" ON)
@@ -221,7 +148,7 @@ if (ARCHITECTURE_arm64 AND APPLE)
     add_compile_definitions(HAS_HYPERVISOR=1)
 endif()
 
-if (UNIX AND NOT (LINUX OR WIN32))
+if (UNIX AND NOT LINUX)
     if(CXX_APPLE OR CXX_CLANG)
         # libc++ has stop_token and jthread as experimental
         set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -fexperimental-library")
@@ -312,18 +239,16 @@ set(BOOST_NO_HEADERS ${Boost_ADDED})
 
 if (Boost_ADDED)
     add_compile_definitions(YUZU_BOOST_v1)
-    if (NOT MSVC OR CXX_CLANG)
-        # solaris sucks
-        if (SOLARIS)
-            add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-pthreads>)
-        endif()
-
-        target_compile_options(boost_heap INTERFACE $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-shadow>)
-        target_compile_options(boost_icl INTERFACE $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-shadow>)
-        target_compile_options(boost_asio INTERFACE
-            $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-conversion>
-            $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-implicit-fallthrough>)
+    # solaris sucks
+    if (SOLARIS)
+        add_compile_options($<$<COMPILE_LANGUAGE:C,CXX>:-pthreads>)
     endif()
+
+    target_compile_options(boost_heap INTERFACE $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-shadow>)
+    target_compile_options(boost_icl INTERFACE $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-shadow>)
+    target_compile_options(boost_asio INTERFACE
+        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-conversion>
+        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-implicit-fallthrough>)
 endif()
 
 # fmt
@@ -359,14 +284,6 @@ endif()
 
 # Opus
 AddJsonPackage(opus)
-
-if (Opus_ADDED)
-    if (MSVC AND CXX_CLANG)
-        target_compile_options(opus PRIVATE
-            $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-implicit-function-declaration>
-        )
-    endif()
-endif()
 
 if (NOT TARGET Opus::opus)
     add_library(Opus::opus ALIAS opus)
@@ -410,14 +327,6 @@ if (APPLE)
         find_library(${fw}_LIBRARY ${fw} REQUIRED)
         list(APPEND PLATFORM_LIBRARIES ${${fw}_LIBRARY})
     endforeach()
-elseif (WIN32)
-    # Target Windows 10
-    add_compile_definitions(_WIN32_WINNT=0x0A00 WINVER=0x0A00)
-    set(PLATFORM_LIBRARIES ${PLATFORM_LIBRARIES} winmm iphlpapi ws2_32 wlanapi)
-    if (MINGW)
-        # PSAPI is the Process Status API
-        set(PLATFORM_LIBRARIES ${PLATFORM_LIBRARIES} psapi imm32 version crypt32 rpcrt4 gdi32 wldap32 mswsock)
-    endif()
 elseif (MANAGARM)
     set(PLATFORM_LIBRARIES iconv intl)
 elseif (HAIKUOS)
@@ -475,35 +384,6 @@ endif()
 
 # Include source code
 # ===================
-
-# Adjustments for MSVC + Ninja
-if (MSVC AND CMAKE_GENERATOR STREQUAL "Ninja")
-    add_compile_options(
-        /wd4464 # relative include path contains '..'
-        /wd4711 # function 'function' selected for automatic inline expansion
-        /wd4820 # 'bytes' bytes padding added after construct 'member_name'
-    )
-endif()
-
-# Adjustments for clang-cl
-if (MSVC AND CXX_CLANG)
-    if (ARCHITECTURE_x86_64)
-        set(FILE_ARCH x86_64)
-    elseif (ARCHITECTURE_arm64)
-        set(FILE_ARCH aarch64)
-    else()
-        message(FATAL_ERROR "clang-cl: Unsupported architecture ${ARCHITECTURE}")
-    endif()
-
-    AddJsonPackage(llvm-mingw)
-    set(LIB_PATH "${llvm-mingw_SOURCE_DIR}/libclang_rt.builtins-${FILE_ARCH}.a")
-
-    add_library(llvm-mingw-runtime STATIC IMPORTED)
-    set_target_properties(llvm-mingw-runtime PROPERTIES
-        IMPORTED_LOCATION "${LIB_PATH}")
-
-    link_libraries(llvm-mingw-runtime)
-endif()
 
 add_subdirectory(src)
 

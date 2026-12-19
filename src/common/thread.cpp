@@ -22,10 +22,6 @@
 #include <mach/mach.h>
 #elif defined(__HAIKU__)
 #include <kernel/OS.h>
-#elif defined(_WIN32)
-#include <windows.h>
-#include "common/string_util.h"
-#include "common/windows/timer_resolution.h"
 #else
 #if defined(__FreeBSD__)
 #include <sys/cpuset.h>
@@ -40,9 +36,7 @@
 #include <sched.h>
 #endif
 
-#ifndef _WIN32
 #include <unistd.h>
-#endif
 
 #ifdef __linux__
 #include <sys/resource.h>
@@ -445,19 +439,7 @@ void RememberCurrentThreadNice(pid_t tid, s32 nice_value) {
 namespace Common {
 
 void SetCurrentThreadPriority(ThreadPriority new_priority) {
-#ifdef _WIN32
-    int windows_priority = [&]() {
-        switch (new_priority) {
-        case ThreadPriority::Low: return THREAD_PRIORITY_BELOW_NORMAL;
-        case ThreadPriority::Normal: return THREAD_PRIORITY_NORMAL;
-        case ThreadPriority::High: return THREAD_PRIORITY_ABOVE_NORMAL;
-        case ThreadPriority::VeryHigh: return THREAD_PRIORITY_HIGHEST;
-        case ThreadPriority::Critical: return THREAD_PRIORITY_TIME_CRITICAL;
-        default: return THREAD_PRIORITY_NORMAL;
-        }
-    }();
-    SetThreadPriority(GetCurrentThread(), windows_priority);
-#elif defined(__HAIKU__)
+#if defined(__HAIKU__)
     // TODO: We have priorities for 3D rendering applications - may help lavapipe?
     int priority = [&]() {
         switch (new_priority) {
@@ -499,13 +481,7 @@ void SetCurrentThreadPriority(ThreadPriority new_priority) {
 }
 
 void SetCurrentThreadName(const char* name) {
-#ifdef _MSC_VER
-    // Sets the debugger-visible name of the current thread.
-    if (auto pf = (decltype(&SetThreadDescription))(void*)GetProcAddress(GetModuleHandle(TEXT("KernelBase.dll")), "SetThreadDescription"); pf)
-        pf(GetCurrentThread(), UTF8ToUTF16W(name).data()); // Windows 10+
-    else
-        ; // No-op
-#elif  defined(__APPLE__)
+#if    defined(__APPLE__)
     pthread_setname_np(name);
 #elif defined(__HAIKU__)
     rename_thread(find_thread(NULL), name);
@@ -524,85 +500,10 @@ void SetCurrentThreadName(const char* name) {
         buf[len] = '\0';
         pthread_setname_np(pthread_self(), buf);
     }
-#elif defined(_WIN32)
-    // MinGW with the POSIX threading model does not support pthread_setname_np
-    // See for reference
-    // https://gitlab.freedesktop.org/mesa/mesa/-/blame/main/src/util/u_thread.c?ref_type=heads#L75
-    (void)name;
 #else
     pthread_setname_np(pthread_self(), name);
 #endif
 }
-
-#ifdef _WIN32
-namespace {
-// CPU set ids of the most performant cores (highest EfficiencyClass), empty if every core is the
-// same kind. On hybrid CPUs (Intel 12th gen and later) Windows otherwise places the emulator's
-// busiest threads by its own heuristics, efficiency cores included. (Which kind the timing
-// thread runs on made no difference in Pokopia, A/B within one run: EDEN_NX2_AB=hostcores.)
-std::vector<ULONG> CpuSetsOfClass(bool performance);
-
-const std::vector<ULONG>& PerformanceCpuSets() {
-    static const std::vector<ULONG> sets = CpuSetsOfClass(true);
-    return sets;
-}
-
-const std::vector<ULONG>& EfficiencyCpuSets() {
-    static const std::vector<ULONG> sets = CpuSetsOfClass(false);
-    return sets;
-}
-
-std::vector<ULONG> CpuSetsOfClass(bool performance) {
-    {
-        std::vector<ULONG> ids;
-        ULONG length = 0;
-        GetSystemCpuSetInformation(nullptr, 0, &length, GetCurrentProcess(), 0);
-        if (length == 0) {
-            return ids;
-        }
-        std::vector<u8> buffer(length);
-        if (!GetSystemCpuSetInformation(reinterpret_cast<PSYSTEM_CPU_SET_INFORMATION>(buffer.data()),
-                                        length, &length, GetCurrentProcess(), 0)) {
-            return ids;
-        }
-        BYTE best = 0;
-        BYTE worst = 0xff;
-        for (size_t offset = 0; offset < length;) {
-            const auto* info = reinterpret_cast<const SYSTEM_CPU_SET_INFORMATION*>(buffer.data() + offset);
-            if (info->Type == CpuSetInformation) {
-                best = (std::max)(best, info->CpuSet.EfficiencyClass);
-                worst = (std::min)(worst, info->CpuSet.EfficiencyClass);
-            }
-            offset += info->Size;
-        }
-        if (best == worst) {
-            return ids;
-        }
-        for (size_t offset = 0; offset < length;) {
-            const auto* info = reinterpret_cast<const SYSTEM_CPU_SET_INFORMATION*>(buffer.data() + offset);
-            if (info->Type == CpuSetInformation &&
-                info->CpuSet.EfficiencyClass == (performance ? best : worst)) {
-                ids.push_back(info->CpuSet.Id);
-            }
-            offset += info->Size;
-        }
-        if (performance) {
-            LOG_INFO(Common, "Hybrid CPU: emulation threads run on {} performance core threads", ids.size());
-        }
-        return ids;
-    }
-}
-
-bool HybridPlacementEnabled() {
-    // EDEN_HYBRID_CORES=0 leaves placement to Windows.
-    static const bool enabled = [] {
-        const char* value = std::getenv("EDEN_HYBRID_CORES");
-        return value == nullptr || value[0] != '0';
-    }();
-    return enabled;
-}
-} // Anonymous namespace
-#endif
 
 void SetCurrentThreadToPerformanceCores() {
 #if defined(__ANDROID__)
@@ -611,19 +512,6 @@ void SetCurrentThreadToPerformanceCores() {
         return;
     }
     SetCurrentThreadCoreGroup(CoreGroup::Performance);
-#elif defined(_WIN32)
-    if (!HybridPlacementEnabled()) {
-        return;
-    }
-    if (const auto& sets = PerformanceCpuSets(); !sets.empty()) {
-        SetThreadSelectedCpuSets(GetCurrentThread(), sets.data(), static_cast<ULONG>(sets.size()));
-    }
-    // Never throttled as background work (EcoQoS), which also steers a thread to efficiency cores.
-    THREAD_POWER_THROTTLING_STATE state{};
-    state.Version = THREAD_POWER_THROTTLING_CURRENT_VERSION;
-    state.ControlMask = THREAD_POWER_THROTTLING_EXECUTION_SPEED;
-    state.StateMask = 0;
-    SetThreadInformation(GetCurrentThread(), ThreadPowerThrottling, &state, sizeof(state));
 #endif
 }
 
@@ -634,10 +522,6 @@ void SetCurrentThreadToEfficiencyCores() {
         return;
     }
     SetCurrentThreadCoreGroup(CoreGroup::Efficiency);
-#elif defined(_WIN32)
-    if (const auto& sets = EfficiencyCpuSets(); HybridPlacementEnabled() && !sets.empty()) {
-        SetThreadSelectedCpuSets(GetCurrentThread(), sets.data(), static_cast<ULONG>(sets.size()));
-    }
 #endif
 }
 
@@ -712,18 +596,11 @@ void PollThreadPolicies() {
 }
 
 bool Event::WaitFor(const std::chrono::nanoseconds time) {
-#ifdef _WIN32
-    auto const end = Common::g_wall_clock.GetTimeNS() + time;
-    while (!is_set.load() && end > Common::g_wall_clock.GetTimeNS())
-        Common::Windows::SleepForOneTick();
-    return is_set.exchange(false);
-#else
     std::unique_lock lk{mutex};
     if (!condvar.wait_for(lk, time, [this] { return is_set.load(); }))
         return false;
     is_set = false;
     return true;
-#endif
 }
 
 } // namespace Common

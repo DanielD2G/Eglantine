@@ -1768,26 +1768,6 @@ void CheckedName(const std::string& name) {
     if (!FileSys::NupContainer::IsPlainEntryName(name) || path.filename() != path) {
         throw ExtractError(ExtractResult::InvalidSource, "invalid file name in archive: " + name);
     }
-#ifdef _WIN32
-    // Windows strips a trailing dot or space (two names become one file), and opens a device
-    // for reserved names, with or without an extension: the file would be silently missing.
-    const auto reserved = [](std::string stem) {
-        for (char& c : stem) {
-            c = static_cast<char>(std::toupper(static_cast<unsigned char>(c)));
-        }
-        if (stem == "CON" || stem == "PRN" || stem == "AUX" || stem == "NUL" ||
-            stem == "CONIN$" || stem == "CONOUT$") {
-            return true;
-        }
-        return stem.size() == 4 && (stem.starts_with("COM") || stem.starts_with("LPT")) &&
-               stem[3] >= '0' && stem[3] <= '9';
-    };
-    const std::string stem = name.substr(0, name.find('.'));
-    if (name.back() == '.' || name.back() == ' ' || reserved(stem)) {
-        throw ExtractError(ExtractResult::InvalidSource,
-                           "file name in archive cannot be written on Windows: " + name);
-    }
-#endif
 }
 
 struct ExtractContext {

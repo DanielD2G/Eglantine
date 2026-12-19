@@ -31,17 +31,6 @@ class IOFile;
  */
 [[nodiscard]] bool NewFile(const std::filesystem::path& path, u64 size = 0);
 
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] bool NewFile(const Path& path, u64 size = 0) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return NewFile(ToU8String(path), size);
-    } else {
-        return NewFile(std::filesystem::path{path}, size);
-    }
-}
-#endif
-
 /**
  * Removes a file at path.
  *
@@ -55,17 +44,6 @@ template <typename Path>
  * @returns True if file removal succeeds or file does not exist, false otherwise.
  */
 bool RemoveFile(const std::filesystem::path& path);
-
-#ifdef _WIN32
-template <typename Path>
-bool RemoveFile(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return RemoveFile(ToU8String(path));
-    } else {
-        return RemoveFile(std::filesystem::path{path});
-    }
-}
-#endif
 
 /**
  * Renames a file from old_path to new_path.
@@ -84,23 +62,6 @@ bool RemoveFile(const Path& path) {
  */
 [[nodiscard]] bool RenameFile(const std::filesystem::path& old_path,
                               const std::filesystem::path& new_path);
-
-#ifdef _WIN32
-template <typename Path1, typename Path2>
-[[nodiscard]] bool RenameFile(const Path1& old_path, const Path2& new_path) {
-    using ValueType1 = typename Path1::value_type;
-    using ValueType2 = typename Path2::value_type;
-    if constexpr (IsChar<ValueType1> && IsChar<ValueType2>) {
-        return RenameFile(ToU8String(old_path), ToU8String(new_path));
-    } else if constexpr (IsChar<ValueType1> && !IsChar<ValueType2>) {
-        return RenameFile(ToU8String(old_path), new_path);
-    } else if constexpr (!IsChar<ValueType1> && IsChar<ValueType2>) {
-        return RenameFile(old_path, ToU8String(new_path));
-    } else {
-        return RenameFile(std::filesystem::path{old_path}, std::filesystem::path{new_path});
-    }
-}
-#endif
 
 /**
  * Opens a file at path with the specified file access mode.
@@ -124,19 +85,6 @@ template <typename Path1, typename Path2>
                                                FileType type = FileType::BinaryFile,
                                                FileShareFlag flag = FileShareFlag::ShareReadOnly);
 
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] std::shared_ptr<IOFile> FileOpen(const Path& path, FileAccessMode mode,
-                                               FileType type = FileType::BinaryFile,
-                                               FileShareFlag flag = FileShareFlag::ShareReadOnly) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return FileOpen(ToU8String(path), mode, type, flag);
-    } else {
-        return FileOpen(std::filesystem::path{path}, mode, type, flag);
-    }
-}
-#endif
-
 // Directory Operations
 
 /**
@@ -156,17 +104,6 @@ template <typename Path>
  */
 [[nodiscard]] bool CreateDir(const std::filesystem::path& path);
 
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] bool CreateDir(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return CreateDir(ToU8String(path));
-    } else {
-        return CreateDir(std::filesystem::path{path});
-    }
-}
-#endif
-
 /**
  * Recursively creates a directory at path.
  * Note that this function will *always* assume that the input path is a directory. For example,
@@ -184,17 +121,6 @@ template <typename Path>
  */
 [[nodiscard]] bool CreateDirs(const std::filesystem::path& path);
 
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] bool CreateDirs(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return CreateDirs(ToU8String(path));
-    } else {
-        return CreateDirs(std::filesystem::path{path});
-    }
-}
-#endif
-
 /**
  * Creates the parent directory of a given path.
  * This function calls CreateDir(path.parent_path()), see CreateDir for more details.
@@ -205,17 +131,6 @@ template <typename Path>
  */
 [[nodiscard]] bool CreateParentDir(const std::filesystem::path& path);
 
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] bool CreateParentDir(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return CreateParentDir(ToU8String(path));
-    } else {
-        return CreateParentDir(std::filesystem::path{path});
-    }
-}
-#endif
-
 /**
  * Recursively creates the parent directory of a given path.
  * This function calls CreateDirs(path.parent_path()), see CreateDirs for more details.
@@ -225,17 +140,6 @@ template <typename Path>
  * @returns True if directory creation succeeds or directory already exists, false otherwise.
  */
 [[nodiscard]] bool CreateParentDirs(const std::filesystem::path& path);
-
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] bool CreateParentDirs(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return CreateParentDirs(ToU8String(path));
-    } else {
-        return CreateParentDirs(std::filesystem::path{path});
-    }
-}
-#endif
 
 /**
  * Removes a directory at path.
@@ -252,17 +156,6 @@ template <typename Path>
  */
 bool RemoveDir(const std::filesystem::path& path);
 
-#ifdef _WIN32
-template <typename Path>
-bool RemoveDir(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return RemoveDir(ToU8String(path));
-    } else {
-        return RemoveDir(std::filesystem::path{path});
-    }
-}
-#endif
-
 /**
  * Removes all the contents within the given directory and removes the directory itself.
  *
@@ -277,17 +170,6 @@ bool RemoveDir(const Path& path) {
  */
 bool RemoveDirRecursively(const std::filesystem::path& path);
 
-#ifdef _WIN32
-template <typename Path>
-bool RemoveDirRecursively(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return RemoveDirRecursively(ToU8String(path));
-    } else {
-        return RemoveDirRecursively(std::filesystem::path{path});
-    }
-}
-#endif
-
 /**
  * Removes all the contents within the given directory without removing the directory itself.
  *
@@ -301,17 +183,6 @@ bool RemoveDirRecursively(const Path& path) {
  * @returns True if all of the directory's contents are removed successfully, false otherwise.
  */
 bool RemoveDirContentsRecursively(const std::filesystem::path& path);
-
-#ifdef _WIN32
-template <typename Path>
-bool RemoveDirContentsRecursively(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return RemoveDirContentsRecursively(ToU8String(path));
-    } else {
-        return RemoveDirContentsRecursively(std::filesystem::path{path});
-    }
-}
-#endif
 
 /**
  * Renames a directory from old_path to new_path.
@@ -331,23 +202,6 @@ bool RemoveDirContentsRecursively(const Path& path) {
 [[nodiscard]] bool RenameDir(const std::filesystem::path& old_path,
                              const std::filesystem::path& new_path);
 
-#ifdef _WIN32
-template <typename Path1, typename Path2>
-[[nodiscard]] bool RenameDir(const Path1& old_path, const Path2& new_path) {
-    using ValueType1 = typename Path1::value_type;
-    using ValueType2 = typename Path2::value_type;
-    if constexpr (IsChar<ValueType1> && IsChar<ValueType2>) {
-        return RenameDir(ToU8String(old_path), ToU8String(new_path));
-    } else if constexpr (IsChar<ValueType1> && !IsChar<ValueType2>) {
-        return RenameDir(ToU8String(old_path), new_path);
-    } else if constexpr (!IsChar<ValueType1> && IsChar<ValueType2>) {
-        return RenameDir(old_path, ToU8String(new_path));
-    } else {
-        return RenameDir(std::filesystem::path{old_path}, std::filesystem::path{new_path});
-    }
-}
-#endif
-
 /**
  * Iterates over the directory entries of a given directory.
  * This does not iterate over the sub-directories of the given directory.
@@ -366,18 +220,6 @@ template <typename Path1, typename Path2>
  */
 void IterateDirEntries(const std::filesystem::path& path, const DirEntryCallable& callback,
                        DirEntryFilter filter = DirEntryFilter::All);
-
-#ifdef _WIN32
-template <typename Path>
-void IterateDirEntries(const Path& path, const DirEntryCallable& callback,
-                       DirEntryFilter filter = DirEntryFilter::All) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        IterateDirEntries(ToU8String(path), callback, filter);
-    } else {
-        IterateDirEntries(std::filesystem::path{path}, callback, filter);
-    }
-}
-#endif
 
 /**
  * Iterates over the directory entries of a given directory and its sub-directories.
@@ -399,18 +241,6 @@ void IterateDirEntriesRecursively(const std::filesystem::path& path,
                                   const DirEntryCallable& callback,
                                   DirEntryFilter filter = DirEntryFilter::All);
 
-#ifdef _WIN32
-template <typename Path>
-void IterateDirEntriesRecursively(const Path& path, const DirEntryCallable& callback,
-                                  DirEntryFilter filter = DirEntryFilter::All) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        IterateDirEntriesRecursively(ToU8String(path), callback, filter);
-    } else {
-        IterateDirEntriesRecursively(std::filesystem::path{path}, callback, filter);
-    }
-}
-#endif
-
 // Generic Filesystem Operations
 
 /**
@@ -421,17 +251,6 @@ void IterateDirEntriesRecursively(const Path& path, const DirEntryCallable& call
  * @returns True if a filesystem object at path exists, false otherwise.
  */
 [[nodiscard]] bool Exists(const std::filesystem::path& path);
-
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] bool Exists(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return Exists(ToU8String(path));
-    } else {
-        return Exists(std::filesystem::path{path});
-    }
-}
-#endif
 
 /**
  * Returns whether a filesystem object at path is a regular file.
@@ -444,17 +263,6 @@ template <typename Path>
  */
 [[nodiscard]] bool IsFile(const std::filesystem::path& path);
 
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] bool IsFile(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return IsFile(ToU8String(path));
-    } else {
-        return IsFile(std::filesystem::path{path});
-    }
-}
-#endif
-
 /**
  * Returns whether a filesystem object at path is a directory.
  *
@@ -463,17 +271,6 @@ template <typename Path>
  * @returns True if a filesystem object at path is a directory, false otherwise.
  */
 [[nodiscard]] bool IsDir(const std::filesystem::path& path);
-
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] bool IsDir(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return IsDir(ToU8String(path));
-    } else {
-        return IsDir(std::filesystem::path{path});
-    }
-}
-#endif
 
 /**
  * Gets the current working directory.
@@ -489,17 +286,6 @@ template <typename Path>
  */
 [[nodiscard]] bool SetCurrentDir(const std::filesystem::path& path);
 
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] bool SetCurrentDir(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return SetCurrentDir(ToU8String(path));
-    } else {
-        return SetCurrentDir(std::filesystem::path{path});
-    }
-}
-#endif
-
 /**
  * Gets the entry type of the filesystem object at path.
  *
@@ -508,17 +294,6 @@ template <typename Path>
  * @returns The entry type of the filesystem object. Returns file_type::not_found on failure.
  */
 [[nodiscard]] std::filesystem::file_type GetEntryType(const std::filesystem::path& path);
-
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] std::filesystem::file_type GetEntryType(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return GetEntryType(ToU8String(path));
-    } else {
-        return GetEntryType(std::filesystem::path{path});
-    }
-}
-#endif
 
 /**
  * Gets the size of the filesystem object at path.
@@ -529,17 +304,6 @@ template <typename Path>
  */
 [[nodiscard]] u64 GetSize(const std::filesystem::path& path);
 
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] u64 GetSize(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return GetSize(ToU8String(path));
-    } else {
-        return GetSize(std::filesystem::path{path});
-    }
-}
-#endif
-
 /**
  * Gets the free space size of the filesystem at path.
  *
@@ -549,17 +313,6 @@ template <typename Path>
  */
 [[nodiscard]] u64 GetFreeSpaceSize(const std::filesystem::path& path);
 
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] u64 GetFreeSpaceSize(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return GetFreeSpaceSize(ToU8String(path));
-    } else {
-        return GetFreeSpaceSize(std::filesystem::path{path});
-    }
-}
-#endif
-
 /**
  * Gets the total capacity of the filesystem at path.
  *
@@ -568,16 +321,5 @@ template <typename Path>
  * @returns The total capacity in bytes of the filesystem at path. Returns 0 on failure.
  */
 [[nodiscard]] u64 GetTotalSpaceSize(const std::filesystem::path& path);
-
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] u64 GetTotalSpaceSize(const Path& path) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return GetTotalSpaceSize(ToU8String(path));
-    } else {
-        return GetTotalSpaceSize(std::filesystem::path{path});
-    }
-}
-#endif
 
 } // namespace Common::FS

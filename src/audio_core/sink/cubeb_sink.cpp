@@ -14,11 +14,6 @@
 #include "common/scope_exit.h"
 #include "core/core.h"
 
-#ifdef _WIN32
-#include <objbase.h>
-#undef CreateEvent
-#endif
-
 namespace AudioCore::Sink {
 /**
  * Cubeb sink stream, responsible for sinking samples to hardware.
@@ -42,9 +37,6 @@ public:
                     cubeb_devid output_device, cubeb_devid input_device, const std::string& name_,
                     StreamType type_, Core::System& system_)
         : SinkStream(system_, type_), ctx{ctx_} {
-#ifdef _WIN32
-        CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-#endif
         name = name_;
         device_channels = device_channels_;
         system_channels = system_channels_;
@@ -111,9 +103,6 @@ public:
 
         Finalize();
 
-#ifdef _WIN32
-        CoUninitialize();
-#endif
     }
 
     /**
@@ -207,9 +196,6 @@ private:
 
 CubebSink::CubebSink(std::string_view target_device_name) {
     // Cubeb requires COM to be initialized on the thread calling cubeb_init on Windows
-#ifdef _WIN32
-    com_init_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-#endif
 
     if (cubeb_init(&ctx, "Eden", nullptr) != CUBEB_OK) {
         LOG_CRITICAL(Audio_Sink, "cubeb_init failed");
@@ -249,11 +235,6 @@ CubebSink::~CubebSink() {
 
     cubeb_destroy(ctx);
 
-#ifdef _WIN32
-    if (SUCCEEDED(com_init_result)) {
-        CoUninitialize();
-    }
-#endif
 }
 
 SinkStream* CubebSink::AcquireSinkStream(Core::System& system, u32 system_channels_,
@@ -301,20 +282,10 @@ std::vector<std::string> ListCubebSinkDevices(bool capture) {
     std::vector<std::string> device_list;
     cubeb* ctx;
 
-#ifdef _WIN32
-    auto com_init_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-#endif
-
     if (cubeb_init(&ctx, "Eden Device Enumerator", nullptr) != CUBEB_OK) {
         LOG_CRITICAL(Audio_Sink, "cubeb_init failed");
         return {};
     }
-
-#ifdef _WIN32
-    if (SUCCEEDED(com_init_result)) {
-        CoUninitialize();
-    }
-#endif
 
     auto type{capture ? CUBEB_DEVICE_TYPE_INPUT : CUBEB_DEVICE_TYPE_OUTPUT};
     cubeb_device_collection collection;
@@ -339,22 +310,12 @@ std::vector<std::string> ListCubebSinkDevices(bool capture) {
 u32 GetCubebLatency() {
     cubeb* ctx;
 
-#ifdef _WIN32
-    auto com_init_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-#endif
-
     // Init cubeb
     if (cubeb_init(&ctx, "yuzu Latency Getter", nullptr) != CUBEB_OK) {
         LOG_CRITICAL(Audio_Sink, "cubeb_init failed");
         // Return a large latency so we choose SDL instead.
         return 10000u;
     }
-
-#ifdef _WIN32
-    if (SUCCEEDED(com_init_result)) {
-        CoUninitialize();
-    }
-#endif
 
     // Get min latency
     cubeb_stream_params params{};
@@ -390,10 +351,6 @@ bool IsCubebSuitable() {
 #else
     cubeb* ctx{nullptr};
 
-#ifdef _WIN32
-    auto com_init_result = CoInitializeEx(nullptr, COINIT_MULTITHREADED);
-#endif
-
     // Init cubeb
     if (cubeb_init(&ctx, "Eden Latency Getter", nullptr) != CUBEB_OK) {
         LOG_ERROR(Audio_Sink, "Cubeb failed to init, it is not suitable.");
@@ -403,12 +360,6 @@ bool IsCubebSuitable() {
     SCOPE_EXIT {
         cubeb_destroy(ctx);
     };
-
-#ifdef _WIN32
-    if (SUCCEEDED(com_init_result)) {
-        CoUninitialize();
-    }
-#endif
 
     // Get min latency
     cubeb_stream_params params{};

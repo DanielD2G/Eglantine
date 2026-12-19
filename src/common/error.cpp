@@ -6,12 +6,8 @@
 // SPDX-License-Identifier: GPL-2.0-or-later
 
 #include <cstddef>
-#ifdef _WIN32
-#include <windows.h>
-#else
 #include <cerrno>
 #include <cstring>
-#endif
 
 #include "common/error.h"
 
@@ -29,30 +25,12 @@ template<> std::string HandleStrerrorR(int r, char *err_str) {
 }
 
 std::string NativeErrorToString(int e) {
-#ifdef _WIN32
-    LPSTR err_str;
-    DWORD res = FormatMessageA(FORMAT_MESSAGE_FROM_SYSTEM | FORMAT_MESSAGE_ALLOCATE_BUFFER |
-                                   FORMAT_MESSAGE_IGNORE_INSERTS,
-                               nullptr, e, MAKELANGID(LANG_NEUTRAL, SUBLANG_DEFAULT),
-                               LPSTR(&err_str), 1, nullptr);
-    if (res) {
-        std::string ret(err_str);
-        LocalFree(err_str);
-        return ret;
-    }
-    return "(FormatMessageA failed to format error)";
-#else
     char err_str[255];
     return HandleStrerrorR(strerror_r(e, err_str, sizeof(err_str)), err_str);
-#endif // _WIN32
 }
 
 std::string GetLastErrorMsg() {
-#ifdef _WIN32
-    return NativeErrorToString(GetLastError());
-#else
     return NativeErrorToString(errno);
-#endif
 }
 
 } // namespace Common

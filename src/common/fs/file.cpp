@@ -14,92 +14,13 @@
 #endif
 #include "common/logging.h"
 
-#ifdef _WIN32
-#include <io.h>
-#include <share.h>
-#else
 #include <unistd.h>
-#endif
-
-#ifdef _MSC_VER
-#define fileno _fileno
-#define fseeko _fseeki64
-#define ftello _ftelli64
-#endif
 
 namespace Common::FS {
 
 namespace fs = std::filesystem;
 
 namespace {
-
-#ifdef _WIN32
-
-/**
- * Converts the file access mode and file type enums to a file access mode wide string.
- *
- * @param mode File access mode
- * @param type File type
- *
- * @returns A pointer to a wide string representing the file access mode.
- */
-[[nodiscard]] constexpr const wchar_t* AccessModeToWStr(FileAccessMode mode, FileType type) {
-    switch (type) {
-    case FileType::BinaryFile:
-        switch (mode) {
-        case FileAccessMode::Read:
-            return L"rb";
-        case FileAccessMode::Write:
-            return L"wb";
-        case FileAccessMode::Append:
-            return L"ab";
-        case FileAccessMode::ReadWrite:
-            return L"r+b";
-        case FileAccessMode::ReadAppend:
-            return L"a+b";
-        }
-        break;
-    case FileType::TextFile:
-        switch (mode) {
-        case FileAccessMode::Read:
-            return L"r";
-        case FileAccessMode::Write:
-            return L"w";
-        case FileAccessMode::Append:
-            return L"a";
-        case FileAccessMode::ReadWrite:
-            return L"r+";
-        case FileAccessMode::ReadAppend:
-            return L"a+";
-        }
-        break;
-    }
-
-    return L"";
-}
-
-/**
- * Converts the file-share access flag enum to a Windows defined file-share access flag.
- *
- * @param flag File-share access flag
- *
- * @returns Windows defined file-share access flag.
- */
-[[nodiscard]] constexpr int ToWindowsFileShareFlag(FileShareFlag flag) {
-    switch (flag) {
-    case FileShareFlag::ShareNone:
-    default:
-        return _SH_DENYRW;
-    case FileShareFlag::ShareReadOnly:
-        return _SH_DENYWR;
-    case FileShareFlag::ShareWriteOnly:
-        return _SH_DENYRD;
-    case FileShareFlag::ShareReadWrite:
-        return _SH_DENYNO;
-    }
-}
-
-#else
 
 /**
  * Converts the file access mode and file type enums to a file access mode string.
@@ -143,8 +64,6 @@ namespace {
 
     return "";
 }
-
-#endif
 
 /**
  * Converts the seek origin enum to a seek origin integer.
@@ -253,13 +172,7 @@ void IOFile::Open(const fs::path& path, FileAccessMode mode, FileType type, File
 
     errno = 0;
 
-#ifdef _WIN32
-    if (flag != FileShareFlag::ShareNone) {
-        file = _wfsopen(path.c_str(), AccessModeToWStr(mode, type), ToWindowsFileShareFlag(flag));
-    } else {
-        _wfopen_s(&file, path.c_str(), AccessModeToWStr(mode, type));
-    }
-#elif __ANDROID__
+#if   __ANDROID__
     if (Android::IsContentUri(path)) {
         ASSERT_MSG(mode == FileAccessMode::Read, "Content URI file access is for read-only!");
         const auto fd = Android::OpenContentUri(path, Android::OpenMode::Read);
@@ -329,11 +242,7 @@ bool IOFile::Flush() const {
 
     errno = 0;
 
-#ifdef _WIN32
     const auto flush_result = std::fflush(file) == 0;
-#else
-    const auto flush_result = std::fflush(file) == 0;
-#endif
 
     if (!flush_result) {
         const auto ec = std::error_code{errno, std::generic_category()};
@@ -351,11 +260,7 @@ bool IOFile::Commit() const {
 
     errno = 0;
 
-#ifdef _WIN32
-    const auto commit_result = std::fflush(file) == 0 && _commit(fileno(file)) == 0;
-#else
     const auto commit_result = std::fflush(file) == 0 && fsync(fileno(file)) == 0;
-#endif
 
     if (!commit_result) {
         const auto ec = std::error_code{errno, std::generic_category()};
@@ -373,11 +278,7 @@ bool IOFile::SetSize(u64 size) const {
 
     errno = 0;
 
-#ifdef _WIN32
-    const auto set_size_result = _chsize_s(fileno(file), static_cast<s64>(size)) == 0;
-#else
     const auto set_size_result = ftruncate(fileno(file), static_cast<s64>(size)) == 0;
-#endif
 
     if (!set_size_result) {
         const auto ec = std::error_code{errno, std::generic_category()};

@@ -19,14 +19,10 @@
 #include "common/fs/path_util.h"
 #include "common/logging.h"
 
-#ifdef _WIN32
-#include <shlobj.h> // Used in GetExeDirectory()
-#else
 #include <cstdlib>     // Used in Get(Home/Data)Directory()
 #include <pwd.h>       // Used in GetHomeDirectory()
 #include <sys/types.h> // Used in GetHomeDirectory()
 #include <unistd.h>    // Used in GetDataDirectory()
-#endif
 
 #ifdef __APPLE__
 #include <sys/param.h> // Used in GetBundleDirectory()
@@ -47,13 +43,8 @@
 #endif
 
 #ifndef MAX_PATH
-#ifdef _WIN32
-// This is the maximum number of UTF-16 code units permissible in Windows file paths
-#define MAX_PATH 260
-#else
 // This is the maximum number of UTF-8 code units permissible in all other OSes' file paths
 #define MAX_PATH 1024
-#endif
 #endif
 
 namespace Common::FS {
@@ -110,27 +101,7 @@ public:
     void Reinitialize(fs::path eden_path = {}) {
         fs::path eden_path_cache;
         fs::path eden_path_config;
-#ifdef _WIN32
-        // User directory takes priority over global %AppData% directory
-        eden_path = GetExeDirectory() / PORTABLE_DIR;
-        if (!Exists(eden_path) || !IsDir(eden_path)) {
-            eden_path = GetAppDataRoamingDirectory() / EDEN_DIR;
-        }
-        eden_path_cache = eden_path / CACHE_DIR;
-        eden_path_config = eden_path / CONFIG_DIR;
-#define LEGACY_PATH(titleName, upperName)                                                          \
-    GenerateLegacyPath(EmuPath::titleName##Dir, GetAppDataRoamingDirectory() / upperName##_DIR);   \
-    GenerateLegacyPath(EmuPath::titleName##ConfigDir,                                              \
-                       GetAppDataRoamingDirectory() / upperName##_DIR / CONFIG_DIR);               \
-    GenerateLegacyPath(EmuPath::titleName##CacheDir,                                               \
-                       GetAppDataRoamingDirectory() / upperName##_DIR / CACHE_DIR);
-        LEGACY_PATH(Citron, CITRON)
-        LEGACY_PATH(Sudachi, SUDACHI)
-        LEGACY_PATH(Yuzu, YUZU)
-        LEGACY_PATH(Suyu, SUYU)
-        LEGACY_PATH(LegacyEden, EDEN_LEGACY)
-#undef LEGACY_PATH
-#elif __ANDROID__
+#if   __ANDROID__
         ASSERT(!eden_path.empty());
         eden_path_cache = eden_path / CACHE_DIR;
         eden_path_config = eden_path / CONFIG_DIR;
@@ -182,13 +153,9 @@ public:
         // cache
         GenerateEdenPath(EdenPath::CacheDir, eden_path_cache);
         GenerateEdenPath(EdenPath::ShaderDir, eden_path_cache / SHADER_DIR / EGLANTINE_SHADER_DIR);
-#ifdef _WIN32
-        GenerateLegacyPath(EmuPath::RyujinxDir, GetAppDataRoamingDirectory() / RYUJINX_DIR);
-#else
         // In Ryujinx's infinite wisdom, it places EVERYTHING in the config directory on UNIX
         // This is incredibly stupid and violates a million XDG standards, but whatever
         GenerateLegacyPath(EmuPath::RyujinxDir, GetDataDirectory("XDG_CONFIG_HOME") / RYUJINX_DIR);
-#endif
     }
 
 private:
@@ -217,17 +184,10 @@ bool ValidatePath(const fs::path& path) {
         return false;
     }
 
-#ifdef _WIN32
-    if (path.u16string().size() >= MAX_PATH) {
-        LOG_ERROR(Common_Filesystem, "Input path is too long, path={}", PathToUTF8String(path));
-        return false;
-    }
-#else
     if (path.u8string().size() >= MAX_PATH) {
         LOG_ERROR(Common_Filesystem, "Input path is too long, path={}", PathToUTF8String(path));
         return false;
     }
-#endif
 
     return true;
 }
@@ -322,37 +282,6 @@ void CreateEdenPaths() {
     PathManagerImpl::GetInstance().CreateEdenPaths();
 }
 
-#ifdef _WIN32
-
-fs::path GetExeDirectory() {
-    wchar_t exe_path[MAX_PATH];
-
-    if (GetModuleFileNameW(nullptr, exe_path, MAX_PATH) == 0) {
-        LOG_ERROR(Common_Filesystem,
-                  "Failed to get the path to the executable of the current process");
-    }
-
-    return fs::path{exe_path}.parent_path();
-}
-
-fs::path GetAppDataRoamingDirectory() {
-    PWSTR appdata_roaming_path = nullptr;
-
-    SHGetKnownFolderPath(FOLDERID_RoamingAppData, 0, nullptr, &appdata_roaming_path);
-
-    auto fs_appdata_roaming_path = fs::path{appdata_roaming_path};
-
-    CoTaskMemFree(appdata_roaming_path);
-
-    if (fs_appdata_roaming_path.empty()) {
-        LOG_ERROR(Common_Filesystem, "Failed to get the path to the %APPDATA% directory");
-    }
-
-    return fs_appdata_roaming_path;
-}
-
-#else
-
 fs::path GetHomeDirectory() {
     const char* home_env_var = getenv("HOME");
 
@@ -391,8 +320,6 @@ fs::path GetDataDirectory(const std::string& env_name) {
 
     return {};
 }
-
-#endif
 
 #ifdef __APPLE__
 
@@ -472,20 +399,11 @@ std::string SanitizePath(std::string_view path_, DirectorySeparator directory_se
     char type2 = directory_separator == DirectorySeparator::BackwardSlash ? '\\' : '/';
 
     if (directory_separator == DirectorySeparator::PlatformDefault) {
-#ifdef _WIN32
-        type1 = '/';
-        type2 = '\\';
-#endif
     }
 
     std::replace(path.begin(), path.end(), type1, type2);
 
     auto start = path.begin();
-#ifdef _WIN32
-    // allow network paths which start with a double backslash (e.g. \\server\share)
-    if (start != path.end())
-        ++start;
-#endif
     path.erase(std::unique(start, path.end(),
                            [type2](char c1, char c2) { return c1 == type2 && c2 == type2; }),
                path.end());
@@ -494,26 +412,6 @@ std::string SanitizePath(std::string_view path_, DirectorySeparator directory_se
     std::string_view components{path};
     bool drive_relative = false;
 
-#ifdef _WIN32
-    const bool network = path.size() > 1 && path[0] == type2 && path[1] == type2;
-    const bool drive =
-        path.size() > 1 && std::isalpha(static_cast<unsigned char>(path[0])) && path[1] == ':';
-
-    if (network) {
-        root.assign(2, type2);
-        components.remove_prefix(2);
-    } else if (drive) {
-        root.assign(path.data(), 2);
-        components.remove_prefix(2);
-        if (!components.empty() && components.front() == type2) {
-            root += type2;
-            components.remove_prefix(1);
-        } else {
-            drive_relative = true;
-        }
-    }
-#endif
-
     if (root.empty() && !components.empty() && components.front() == type2) {
         root += type2;
         components.remove_prefix(1);
@@ -521,19 +419,6 @@ std::string SanitizePath(std::string_view path_, DirectorySeparator directory_se
 
     const auto path_parts = SplitPathComponents(components);
     std::size_t root_component_count = 0;
-#ifdef _WIN32
-    if (network) {
-        root_component_count = 2;
-
-        const auto is_unc = [](std::string_view part) {
-            return part.size() == 3 && (part[0] == 'U' || part[0] == 'u') &&
-                   (part[1] == 'N' || part[1] == 'n') && (part[2] == 'C' || part[2] == 'c');
-        };
-        if (path_parts.size() >= 2 && path_parts[0] == "?" && is_unc(path_parts[1])) {
-            root_component_count = 4;
-        }
-    }
-#endif
 
     std::vector<std::string_view> parts;
     for (std::size_t i = 0; i < path_parts.size(); ++i) {

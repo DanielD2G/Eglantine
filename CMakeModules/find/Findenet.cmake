@@ -14,9 +14,6 @@ find_package_handle_standard_args(enet
     VERSION_VAR ENET_VERSION
 )
 
-if (MSYS2)
-    FixMsysPath(PkgConfig::ENET)
-endif()
 
 if (enet_FOUND AND NOT TARGET enet::enet)
     add_library(enet::enet ALIAS PkgConfig::ENET)

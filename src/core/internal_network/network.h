@@ -16,11 +16,7 @@
 #include "common/common_types.h"
 #include "common/socket_types.h"
 
-#ifdef _WIN32
-#include <winsock2.h>
-#else
 #include <netinet/in.h>
-#endif
 
 namespace Common {
 template <typename T, typename E>
@@ -111,18 +107,11 @@ void RestartSocketOperations();
 /// operation wakes, such as deferred bsd requests, check this to end.
 bool SocketOperationsCancelled();
 
-#ifdef _WIN32
-constexpr IPv4Address TranslateIPv4(in_addr addr) {
-    auto& bytes = addr.S_un.S_un_b;
-    return IPv4Address{bytes.s_b1, bytes.s_b2, bytes.s_b3, bytes.s_b4};
-}
-#else
 constexpr IPv4Address TranslateIPv4(in_addr addr) {
     const u32 bytes = addr.s_addr;
     return IPv4Address{static_cast<u8>(bytes), static_cast<u8>(bytes >> 8),
                        static_cast<u8>(bytes >> 16), static_cast<u8>(bytes >> 24)};
 }
-#endif
 
 /// @brief Returns host's IPv4 address
 /// @return human ordered IPv4 address (e.g. 192.168.0.1) as an array

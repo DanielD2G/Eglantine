@@ -86,10 +86,6 @@ private:
     /// Vector of streams managed by this sink
     std::vector<SinkStreamPtr> sink_streams{};
 
-#ifdef _WIN32
-    /// Cubeb required COM to be initialized multi-threaded on Windows
-    u32 com_init_result = 0;
-#endif
 };
 
 /**

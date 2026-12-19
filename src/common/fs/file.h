@@ -37,17 +37,6 @@ void OpenFileStream(FileStream& file_stream, const std::filesystem::path& path,
     file_stream.open(path, open_mode);
 }
 
-#ifdef _WIN32
-template <typename FileStream, typename Path>
-void OpenFileStream(FileStream& file_stream, const Path& path, std::ios_base::openmode open_mode) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        file_stream.open(std::filesystem::path{ToU8String(path)}, open_mode);
-    } else {
-        file_stream.open(std::filesystem::path{path}, open_mode);
-    }
-}
-#endif
-
 /**
  * Reads an entire file at path and returns a string of the contents read from the file.
  * If the filesystem object at path is not a regular file, this function returns an empty string.
@@ -58,17 +47,6 @@ void OpenFileStream(FileStream& file_stream, const Path& path, std::ios_base::op
  * @returns A string of the contents read from the file.
  */
 [[nodiscard]] std::string ReadStringFromFile(const std::filesystem::path& path, FileType type);
-
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] std::string ReadStringFromFile(const Path& path, FileType type) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return ReadStringFromFile(ToU8String(path), type);
-    } else {
-        return ReadStringFromFile(std::filesystem::path{path}, type);
-    }
-}
-#endif
 
 /**
  * Writes a string to a file at path and returns the number of characters successfully written.
@@ -84,17 +62,6 @@ template <typename Path>
 [[nodiscard]] size_t WriteStringToFile(const std::filesystem::path& path, FileType type,
                                        std::string_view string);
 
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] size_t WriteStringToFile(const Path& path, FileType type, std::string_view string) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return WriteStringToFile(ToU8String(path), type, string);
-    } else {
-        return WriteStringToFile(std::filesystem::path{path}, type, string);
-    }
-}
-#endif
-
 /**
  * Appends a string to a file at path and returns the number of characters successfully written.
  * If a file does not exist at path, it creates and opens a new empty file for appending.
@@ -107,17 +74,6 @@ template <typename Path>
  */
 [[nodiscard]] size_t AppendStringToFile(const std::filesystem::path& path, FileType type,
                                         std::string_view string);
-
-#ifdef _WIN32
-template <typename Path>
-[[nodiscard]] size_t AppendStringToFile(const Path& path, FileType type, std::string_view string) {
-    if constexpr (IsChar<typename Path::value_type>) {
-        return AppendStringToFile(ToU8String(path), type, string);
-    } else {
-        return AppendStringToFile(std::filesystem::path{path}, type, string);
-    }
-}
-#endif
 
 class IOFile final {
 public:

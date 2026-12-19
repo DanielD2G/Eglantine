@@ -12,10 +12,6 @@
 #include "common/cpu_features.h"
 #include "common/cpu_features.h"
 
-#ifdef _WIN32
-#include "common/windows/timer_resolution.h"
-#endif
-
 #include "common/logging.h"
 #include "common/settings.h"
 #include "core/core.h"
@@ -396,11 +392,5 @@ std::chrono::microseconds CoreTiming::GetGlobalTimeUs() const noexcept {
         ? Common::g_wall_clock.GetTimeUS()
         : std::chrono::microseconds{Common::WallClock::CPUTickToUS(cpu_ticks)};
 }
-
-#ifdef _WIN32
-void CoreTiming::SetTimerResolutionNs(std::chrono::nanoseconds ns) {
-    timer_resolution_ns = ns.count();
-}
-#endif
 
 } // namespace Core::Timing

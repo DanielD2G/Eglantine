@@ -31,7 +31,7 @@ if (ENABLE_LTO)
     # CMake compiles with clang's -flto=thin (ThinLTO) but links without it. The driver then
     # passes lld neither the optimization level nor the CPU, and lld's LTO backend optimizes at
     # -O2 instead of the build's -O3.
-    if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang" AND NOT MSVC)
+    if (CMAKE_CXX_COMPILER_ID STREQUAL "Clang")
         set(CMAKE_C_LINK_OPTIONS_IPO -flto=thin)
         set(CMAKE_CXX_LINK_OPTIONS_IPO -flto=thin)
     endif()

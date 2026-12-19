@@ -6,14 +6,6 @@
 #include "core/internal_network/network.h"
 #include "core/internal_network/network_interface.h"
 
-#ifdef _WIN32
-#define NOMINMAX
-#include <windows.h>
-#include <wlanapi.h>
-#ifdef _MSC_VER
-#pragma comment(lib, "wlanapi.lib")
-#endif
-#endif
 #include <common/settings.h>
 
 #include <mutex>
@@ -64,42 +56,8 @@ void RefreshFromHost() {
     st.mask = TranslateIPv4(sel->subnet_mask);
     st.gw = TranslateIPv4(sel->gateway);
 
-#ifdef _WIN32
-
-    if (st.via_wifi) {
-        HANDLE hClient{};
-        DWORD ver{};
-        if (WlanOpenHandle(2, nullptr, &ver, &hClient) == ERROR_SUCCESS) {
-            PWLAN_INTERFACE_INFO_LIST ifs{};
-            if (WlanEnumInterfaces(hClient, nullptr, &ifs) == ERROR_SUCCESS) {
-                const auto& g = ifs->InterfaceInfo[0].InterfaceGuid;
-                PWLAN_CONNECTION_ATTRIBUTES attr{};
-                DWORD attrSize = 0;
-                WLAN_OPCODE_VALUE_TYPE opType{};
-                if (WlanQueryInterface(hClient, &g, wlan_intf_opcode_current_connection, nullptr,
-                                       &attrSize, reinterpret_cast<PVOID*>(&attr),
-                                       &opType) == ERROR_SUCCESS) {
-
-                    const DOT11_SSID& ssid = attr->wlanAssociationAttributes.dot11Ssid;
-                    const size_t len = std::min<size_t>(ssid.uSSIDLength, sizeof(st.ssid) - 1);
-                    std::memset(st.ssid, 0, sizeof(st.ssid));
-                    std::memcpy(st.ssid, ssid.ucSSID, len);
-
-                    st.bars = QualityToBars(
-                        static_cast<u8>(attr->wlanAssociationAttributes.wlanSignalQuality));
-                    WlanFreeMemory(attr);
-                }
-                WlanFreeMemory(ifs);
-            }
-            WlanCloseHandle(hClient, nullptr);
-        }
-    } else {
-        st.bars = 3;
-    }
-#else
     /* non-Windows stub */
     st.bars = st.via_wifi ? 2 : 3;
-#endif
 }
 
 } // namespace Network

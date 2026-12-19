@@ -33,14 +33,10 @@ float half(u32 packed, u32 index) {
            ((bits & 0x8000) ? -1 : 1);
 }
 void set_mode(const char* value) {
-#ifdef _WIN32
-    _putenv_s("EDEN_NX2_TENSOR", value ? value : "");
-#else
     if (value)
         setenv("EDEN_NX2_TENSOR", value, 1);
     else
         unsetenv("EDEN_NX2_TENSOR");
-#endif
 }
 struct RestoreMode {
     std::optional<std::string> previous;

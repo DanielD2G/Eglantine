@@ -8,14 +8,7 @@
 
 #include <utility>
 
-#ifdef _MSC_VER
-#include <intrin.h>
-#pragma intrinsic(__umulh)
-#pragma intrinsic(_umul128)
-#pragma intrinsic(_udiv128)
-#else
 #include <cstring>
-#endif
 
 #include "common/common_types.h"
 
@@ -23,34 +16,19 @@ namespace Common {
 
 // This function multiplies 2 u64 values and divides it by a u64 value.
 [[nodiscard]] static inline u64 MultiplyAndDivide64(u64 a, u64 b, u64 d) {
-#if defined(_MSC_VER) && !defined(__clang__)
-    u128 r{};
-    r[0] = _umul128(a, b, &r[1]);
-    u64 remainder;
-#if _MSC_VER < 1923
-    return udiv128(r[1], r[0], d, &remainder);
-#else
-    return _udiv128(r[1], r[0], d, &remainder);
-#endif
-#else
     const u64 diva = a / d;
     const u64 moda = a % d;
     const u64 divb = b / d;
     const u64 modb = b % d;
     return diva * b + moda * divb + moda * modb / d;
-#endif
 }
 
 // This function multiplies 2 u64 values and produces a u128 value;
 [[nodiscard]] static inline u128 Multiply64Into128(u64 a, u64 b) {
     u128 result;
-#if defined(_MSC_VER) && !defined(__clang__)
-    result[0] = _umul128(a, b, &result[1]);
-#else
     unsigned __int128 tmp = a;
     tmp *= b;
     std::memcpy(&result, &tmp, sizeof(u128));
-#endif
     return result;
 }
 
@@ -58,14 +36,6 @@ namespace Common {
 #ifdef __SIZEOF_INT128__
     const auto base = static_cast<unsigned __int128>(numerator) << 64ULL;
     return static_cast<u64>(base / divisor);
-#elif defined(_M_X64) || defined(_M_ARM64)
-    std::array<u64, 2> r = {0, numerator};
-    u64 remainder;
-#if _MSC_VER < 1923
-    return udiv128(r[1], r[0], divisor, &remainder);
-#else
-    return _udiv128(r[1], r[0], divisor, &remainder);
-#endif
 #else
     // This one is bit more inaccurate.
     return MultiplyAndDivide64((std::numeric_limits<u64>::max)(), numerator, divisor);
@@ -75,8 +45,6 @@ namespace Common {
 [[nodiscard]] static inline u64 MultiplyHigh(u64 a, u64 b) {
 #ifdef __SIZEOF_INT128__
     return (static_cast<unsigned __int128>(a) * static_cast<unsigned __int128>(b)) >> 64;
-#elif defined(_M_X64) || defined(_M_ARM64)
-    return __umulh(a, b); // MSVC
 #else
     // Generic fallback
     const u64 a_lo = u32(a);

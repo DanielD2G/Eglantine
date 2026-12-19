@@ -109,15 +109,11 @@ struct TensorMode {
     }
 
     static void Set(const char* value) {
-#ifdef _WIN32
-        _putenv_s("EDEN_NX2_TENSOR", value ? value : "");
-#else
         if (value) {
             setenv("EDEN_NX2_TENSOR", value, 1);
         } else {
             unsetenv("EDEN_NX2_TENSOR");
         }
-#endif
     }
 
     ~TensorMode() {

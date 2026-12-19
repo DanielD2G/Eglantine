@@ -153,17 +153,9 @@ add_library(
 
 set_source_files_properties(zbic_compression.cpp PROPERTIES
     INCLUDE_DIRECTORIES "${ZBIC_INCLUDE_DIR}"
-    COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,AppleClang,GNU>:-Wno-unused-function;-Wno-missing-declarations;-Wno-shadow>;$<$<CXX_COMPILER_ID:MSVC>:/wd4505;/wd5245>")
+    COMPILE_OPTIONS "$<$<CXX_COMPILER_ID:Clang,AppleClang,GNU>:-Wno-unused-function;-Wno-missing-declarations;-Wno-shadow>")
 
-if(WIN32)
-    target_sources(common PRIVATE windows/timer_resolution.cpp
-        windows/timer_resolution.h)
-    target_link_libraries(common PRIVATE ntdll)
-endif()
-
-if(NOT WIN32)
-    target_sources(common PRIVATE signal_chain.cpp signal_chain.h)
-endif()
+target_sources(common PRIVATE signal_chain.cpp signal_chain.h)
 
 if(ANDROID)
     target_sources(
@@ -182,35 +174,18 @@ if(ANDROID)
         android/applets/web_browser.h)
 endif()
 
-if(MSVC)
-    target_compile_definitions(
-        common
-        PRIVATE # The standard library doesn't provide any replacement for codecvt
-        # yet so we can disable this deprecation warning for the time being.
-        _SILENCE_CXX17_CODECVT_HEADER_DEPRECATION_WARNING)
-    target_compile_options(
-        common
-        PRIVATE /we4242 # 'identifier': conversion from 'type1' to 'type2', possible
-        # loss of data
-        /we4254 # 'operator': conversion from 'type1:field_bits' to
-        # 'type2:field_bits', possible loss of data
-        /we4800 # Implicit conversion from 'type' to bool. Possible
-        # information loss
-    )
-else()
-    set_source_files_properties(
-        stb.cpp
-        PROPERTIES
-        COMPILE_OPTIONS
-        "-Wno-implicit-fallthrough;-Wno-missing-declarations;-Wno-missing-field-initializers")
+set_source_files_properties(
+    stb.cpp
+    PROPERTIES
+    COMPILE_OPTIONS
+    "-Wno-implicit-fallthrough;-Wno-missing-declarations;-Wno-missing-field-initializers")
 
-    # Get around GCC failing with intrinsics in Debug
-    if(CXX_GCC AND CMAKE_BUILD_TYPE MATCHES "Debug")
-        set_property(
-            SOURCE stb.cpp
-            APPEND
-            PROPERTY COMPILE_OPTIONS ";-O2")
-    endif()
+# Get around GCC failing with intrinsics in Debug
+if(CXX_GCC AND CMAKE_BUILD_TYPE MATCHES "Debug")
+    set_property(
+        SOURCE stb.cpp
+        APPEND
+        PROPERTY COMPILE_OPTIONS ";-O2")
 endif()
 
 if(CXX_CLANG)
@@ -241,9 +216,6 @@ target_link_libraries(common PUBLIC fmt::fmt stb::headers Threads::Threads)
 target_link_libraries(common PRIVATE lz4::lz4 zstd::zstd)
 
 # Please refer to src/common/demangle.cpp
-if (WIN32)
-    target_link_libraries(common PRIVATE LLVM::Demangle)
-endif()
 
 if(ANDROID)
     # For ASharedMemory_create

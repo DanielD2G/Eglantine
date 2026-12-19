@@ -14,10 +14,6 @@
 #include "common/settings_enums.h"
 #include "config.h"
 
-#ifdef _WIN32
-#include "common/string_util.h"
-#endif
-
 #include <boost/algorithm/string/replace.hpp>
 
 #include "common/assert.h"
@@ -76,11 +72,7 @@ void Config::WriteToIni() const {
     }
     LOG_INFO(Config, "Writing {} configuration to: {}", config_type, config_loc);
     FILE* fp = nullptr;
-#ifdef _WIN32
-    fp = _wfopen(Common::UTF8ToUTF16W(config_loc).data(), L"wb");
-#else
     fp = fopen(config_loc.c_str(), "wb");
-#endif
 
     if (fp == nullptr) {
         LOG_ERROR(Frontend, "Config file could not be saved!");
@@ -101,17 +93,10 @@ void Config::SetUpIni() {
     config->SetSpaces(false);
 
     FILE* fp = nullptr;
-#ifdef _WIN32
-    _wfopen_s(&fp, Common::UTF8ToUTF16W(config_loc).data(), L"rb, ccs=UTF-8");
-    if (fp == nullptr) {
-        fp = _wfopen(Common::UTF8ToUTF16W(config_loc).data(), L"wb, ccs=UTF-8");
-    }
-#else
     fp = fopen(config_loc.c_str(), "rb");
     if (fp == nullptr) {
         fp = fopen(config_loc.c_str(), "wb");
     }
-#endif
 
     if (fp == nullptr) {
         LOG_ERROR(Frontend, "Config file could not be loaded!");

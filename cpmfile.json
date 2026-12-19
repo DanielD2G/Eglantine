@@ -130,13 +130,6 @@
         "repo": "bylaws/liblinkernsbypass",
         "version": "aa3975893d"
     },
-    "llvm-mingw": {
-        "artifact": "clang-rt-builtins.tar.zst",
-        "git_host": "git.eden-emu.dev",
-        "hash": "d902392caf94e84f223766e2cc51ca5fab6cae36ab8dc6ef9ef6a683ab1c483bfcfe291ef0bd38ab16a4ecc4078344fa8af72da2f225ab4c378dee23f6186181",
-        "repo": "eden-emu/llvm-mingw",
-        "version": "20250828"
-    },
     "lz4": {
         "hash": "35c21a5d9cfb5bbf314a5321d02b36819491d2ee3cf8007030ca09d13ca4dae672247b7aeab553e973093604fc48221cb03dc92197c6efe8fc3746891363fdab",
         "name": "lz4",

@@ -15,9 +15,7 @@
 
 #undef _UNICODE
 #include <getopt.h>
-#ifndef _MSC_VER
 #include <unistd.h>
-#endif
 
 namespace Core {
 LaunchParams ParseLaunchParams(Core::System& system, int argc, char *argv[], wchar_t *argv_w[]) noexcept {
@@ -189,13 +187,7 @@ LaunchParams ParseLaunchParams(Core::System& system, int argc, char *argv[], wch
                 p.launch_setup = true;
             } else {
                 // qt feeds utf8 data, sdl frontend feeds raw utf16 data
-#ifdef _WIN32
-                p.filepath = argv_w != nullptr
-                    ? Common::UTF16ToUTF8(argv_w[optind])
-                    : argv[optind];
-#else
                 p.filepath = argv[optind];
-#endif
             }
             optind++;
         }

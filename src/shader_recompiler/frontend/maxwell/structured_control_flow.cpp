@@ -87,10 +87,6 @@ struct SetIndirectBranchVariable {};
 struct Variable {};
 struct IndirectBranchCond {};
 
-#ifdef _MSC_VER
-#pragma warning(push)
-#pragma warning(disable : 26495) // Always initialize a member variable, expected in Statement
-#endif
 struct Statement : ListBaseHook {
     Statement(const Flow::Block* block_, Statement* up_)
         : block{block_}, up{up_}, type{StatementType::Code} {}
@@ -147,9 +143,6 @@ struct Statement : ListBaseHook {
     Statement* up{};
     StatementType type;
 };
-#ifdef _MSC_VER
-#pragma warning(pop)
-#endif
 
 std::string DumpExpr(const Statement* stmt) {
     switch (stmt->type) {

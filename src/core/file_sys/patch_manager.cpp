@@ -13,9 +13,7 @@
 #include "common/hex_util.h"
 #include "common/logging.h"
 #include "common/settings.h"
-#ifndef _WIN32
 #include "common/string_util.h"
-#endif
 
 #include "core/core.h"
 #include "core/file_sys/common_funcs.h"
@@ -68,9 +66,6 @@ std::string FormatTitleVersion(u32 version,
 // Returns a directory with name matching name case-insensitive. Returns nullptr if directory
 // doesn't have a directory with name.
 VirtualDir FindSubdirectoryCaseless(const VirtualDir dir, std::string_view name) {
-#ifdef _WIN32
-    return dir->GetSubdirectory(name);
-#else
     const auto subdirs = dir->GetSubdirectories();
     for (const auto& subdir : subdirs) {
         std::string dir_name = Common::ToLower(subdir->GetName());
@@ -80,7 +75,6 @@ VirtualDir FindSubdirectoryCaseless(const VirtualDir dir, std::string_view name)
     }
 
     return nullptr;
-#endif
 }
 
 std::optional<std::vector<Core::Memory::CheatEntry>> ReadCheatFileFromFolder(

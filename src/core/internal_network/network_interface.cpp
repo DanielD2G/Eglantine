@@ -9,11 +9,7 @@
 #include <ranges>
 #include <bit>
 
-#ifdef _WIN32
-#include <winsock2.h>
-#include <windows.h>
-#include <iphlpapi.h>
-#elif defined(__linux__) || defined(__ANDROID__)
+#if defined(__linux__) || defined(__ANDROID__)
 #include <cerrno>
 #include <ifaddrs.h>
 #include <net/if.h>
@@ -43,65 +39,6 @@
 #include "core/internal_network/network_interface.h"
 
 namespace Network {
-
-#ifdef _WIN32
-
-std::vector<Network::NetworkInterface> GetAvailableNetworkInterfaces() {
-
-    ULONG buf_size = 0;
-    if (GetAdaptersAddresses(
-            AF_INET, GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_INCLUDE_GATEWAYS,
-            nullptr, nullptr, &buf_size) != ERROR_BUFFER_OVERFLOW) {
-        LOG_ERROR(Network, "GetAdaptersAddresses(overrun probe) failed");
-        return {};
-    }
-
-    std::vector<u8> buffer(buf_size, 0);
-    auto* addrs = reinterpret_cast<PIP_ADAPTER_ADDRESSES>(buffer.data());
-
-    if (GetAdaptersAddresses(
-            AF_INET, GAA_FLAG_SKIP_MULTICAST | GAA_FLAG_SKIP_DNS_SERVER | GAA_FLAG_INCLUDE_GATEWAYS,
-            nullptr, addrs, &buf_size) != NO_ERROR) {
-        LOG_ERROR(Network, "GetAdaptersAddresses(data) failed");
-        return {};
-    }
-
-    std::vector<Network::NetworkInterface> result;
-
-    for (auto* a = addrs; a; a = a->Next) {
-
-        if (a->OperStatus != IfOperStatusUp || !a->FirstUnicastAddress ||
-            !a->FirstUnicastAddress->Address.lpSockaddr)
-            continue;
-
-        const in_addr ip =
-            reinterpret_cast<sockaddr_in*>(a->FirstUnicastAddress->Address.lpSockaddr)->sin_addr;
-
-        ULONG mask_raw = 0;
-        if (ConvertLengthToIpv4Mask(a->FirstUnicastAddress->OnLinkPrefixLength, &mask_raw) !=
-            NO_ERROR)
-            continue;
-
-        in_addr mask{.S_un{.S_addr{mask_raw}}};
-
-        in_addr gw{.S_un{.S_addr{0}}};
-        if (a->FirstGatewayAddress && a->FirstGatewayAddress->Address.lpSockaddr)
-            gw = reinterpret_cast<sockaddr_in*>(a->FirstGatewayAddress->Address.lpSockaddr)
-                     ->sin_addr;
-
-        result.emplace_back(Network::NetworkInterface{
-            .name = Common::UTF16ToUTF8(std::wstring{a->FriendlyName}),
-            .ip_address = ip,
-            .subnet_mask = mask,
-            .gateway = gw,
-            .kind = (a->IfType == IF_TYPE_IEEE80211 ? HostAdapterKind::Wifi : HostAdapterKind::Ethernet)
-        });
-    }
-
-    return result;
-}
-
-#else
 
 std::vector<Network::NetworkInterface> GetAvailableNetworkInterfaces() {
 #if defined(__ANDROID__) || defined(__linux__)
@@ -217,8 +154,6 @@ std::vector<Network::NetworkInterface> GetAvailableNetworkInterfaces() {
     return {};
 #endif
 }
-
-#endif // _WIN32
 
 std::optional<Network::NetworkInterface> GetSelectedNetworkInterface() {
     auto const& sel_if = Settings::values.network_interface.GetValue();

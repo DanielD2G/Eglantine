@@ -320,7 +320,7 @@ struct Values {
                                               Category::CpuDebug};
 
     SwitchableSetting<bool> cpuopt_unsafe_host_mmu{linkage,
-#if !defined(__APPLE__) && !defined(__linux__) && !defined(__ANDROID__) && !defined(_WIN32)
+#if !defined(__APPLE__) && !defined(__linux__) && !defined(__ANDROID__)
                                         false,
 #else
                                         true,
@@ -514,11 +514,7 @@ struct Values {
     // *nix platforms may have issues with the borderless windowed fullscreen mode.
     // Default to exclusive fullscreen on these platforms for now.
     SwitchableSetting<FullscreenMode, true> fullscreen_mode{linkage,
-#ifdef _WIN32
-                                                            FullscreenMode::Borderless,
-#else
                                                             FullscreenMode::Exclusive,
-#endif
                                                             "fullscreen_mode",
                                                             Category::Renderer,
                                                             Specialization::Default,
@@ -821,20 +817,12 @@ struct Values {
     Setting<bool> disable_wgi_xinput{
         linkage, false, "disable_wgi_xinput", Category::Controls, Specialization::Default,
 // Only read/write disable_wgi_xinput on Windows platforms
-#ifdef _WIN32
-        true
-#else
         false
-#endif
     };
     Setting<bool> enable_raw_input{
         linkage, false, "enable_raw_input", Category::Controls, Specialization::Default,
 // Only read/write enable_raw_input on Windows platforms
-#ifdef _WIN32
-        true
-#else
         false
-#endif
     };
     Setting<bool> controller_navigation{linkage, true, "controller_navigation", Category::Controls};
     Setting<bool> enable_joycon_driver{linkage, true, "enable_joycon_driver", Category::Controls};

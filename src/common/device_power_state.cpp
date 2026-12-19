@@ -3,10 +3,7 @@
 
 #include "device_power_state.h"
 
-#if defined(_WIN32)
-#include <windows.h>
-
-#elif defined(__ANDROID__)
+#if defined(__ANDROID__)
 #include <atomic>
 extern std::atomic<int> g_battery_percentage;
 extern std::atomic<bool> g_is_charging;
@@ -31,20 +28,7 @@ namespace Common {
     {
         PowerStatus info;
 
-#if defined(_WIN32)
-        SYSTEM_POWER_STATUS status;
-        if (GetSystemPowerStatus(&status)) {
-            if (status.BatteryFlag == 128) {
-                info.has_battery = false;
-            } else {
-                info.percentage = status.BatteryLifePercent;
-                info.charging = (status.BatteryFlag & 8) != 0;
-            }
-        } else {
-            info.has_battery = false;
-        }
-
-#elif defined(__ANDROID__)
+#if defined(__ANDROID__)
         info.percentage = g_battery_percentage.load(std::memory_order_relaxed);
         info.charging = g_is_charging.load(std::memory_order_relaxed);
         info.has_battery = g_has_battery.load(std::memory_order_relaxed);

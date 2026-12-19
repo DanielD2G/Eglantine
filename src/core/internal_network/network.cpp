@@ -13,10 +13,6 @@
 
 #include "common/error.h"
 
-#ifdef _WIN32
-#include <winsock2.h>
-#include <ws2tcpip.h>
-#else
 #include <arpa/inet.h>
 #include <errno.h>
 #include <fcntl.h>
@@ -28,7 +24,6 @@
 #include <sys/time.h>
 #include <sys/uio.h>
 #include <unistd.h>
-#endif
 
 #include "common/assert.h"
 #include "common/common_types.h"
@@ -51,139 +46,6 @@ enum class CallType {
 
 /// Set while socket operations are cancelled, for waits that no host socket operation wakes.
 std::atomic_bool socket_operations_cancelled{false};
-
-#ifdef _WIN32
-
-using socklen_t = int;
-
-SOCKET interrupt_socket = static_cast<SOCKET>(-1);
-
-void InterruptSocketOperations() {
-    closesocket(interrupt_socket);
-}
-
-void AcknowledgeInterrupt() {
-    interrupt_socket = socket(AF_INET, SOCK_DGRAM, IPPROTO_UDP);
-}
-
-void Initialize() {
-    WSADATA wsa_data;
-    (void)WSAStartup(MAKEWORD(2, 2), &wsa_data);
-
-    AcknowledgeInterrupt();
-}
-
-void Finalize() {
-    InterruptSocketOperations();
-    WSACleanup();
-}
-
-SOCKET GetInterruptSocket() {
-    return interrupt_socket;
-}
-
-sockaddr TranslateFromSockAddrIn(SockAddrIn input) {
-    sockaddr_in result;
-
-#ifdef __unix__
-    result.sin_len = sizeof(result);
-#endif
-
-    switch (static_cast<Domain>(input.family)) {
-    case Domain::INET:
-        result.sin_family = AF_INET;
-        break;
-    default:
-        UNIMPLEMENTED_MSG("Unhandled sockaddr family={}", input.family);
-        result.sin_family = AF_INET;
-        break;
-    }
-
-    result.sin_port = htons(input.portno);
-
-    auto& ip = result.sin_addr.S_un.S_un_b;
-    ip.s_b1 = input.ip[0];
-    ip.s_b2 = input.ip[1];
-    ip.s_b3 = input.ip[2];
-    ip.s_b4 = input.ip[3];
-
-    sockaddr addr;
-    std::memcpy(&addr, &result, sizeof(addr));
-    return addr;
-}
-
-LINGER MakeLinger(bool enable, u32 linger_value) {
-    ASSERT(linger_value <= (std::numeric_limits<u_short>::max)());
-
-    LINGER value;
-    value.l_onoff = enable ? 1 : 0;
-    value.l_linger = static_cast<u_short>(linger_value);
-    return value;
-}
-
-/// SO_RCVTIMEO and SO_SNDTIMEO take milliseconds on Windows.
-DWORD MakeTimeout(u32 timeout_ms) {
-    return timeout_ms;
-}
-
-bool EnableNonBlock(SOCKET fd, bool enable) {
-    u_long value = enable ? 1 : 0;
-    return ioctlsocket(fd, FIONBIO, &value) != SOCKET_ERROR;
-}
-
-Errno TranslateNativeError(int e, CallType call_type = CallType::Other) {
-    switch (e) {
-    case 0:
-        return Errno::SUCCESS;
-    case WSAEBADF:
-        return Errno::BADF;
-    case WSAEINVAL:
-        return Errno::INVAL;
-    case WSAEMFILE:
-        return Errno::MFILE;
-    case WSAENOTCONN:
-        return Errno::NOTCONN;
-    case WSAEWOULDBLOCK:
-        return Errno::AGAIN;
-    case WSAECONNREFUSED:
-        return Errno::CONNREFUSED;
-    case WSAECONNABORTED:
-        if (call_type == CallType::Send) {
-            // Winsock yields WSAECONNABORTED from `send` in situations where Unix
-            // systems, and actual Switches, yield EPIPE.
-            return Errno::PIPE;
-        } else {
-            return Errno::CONNABORTED;
-        }
-    case WSAECONNRESET:
-        return Errno::CONNRESET;
-    case WSAEHOSTUNREACH:
-        return Errno::HOSTUNREACH;
-    case WSAENETDOWN:
-        return Errno::NETDOWN;
-    case WSAENETUNREACH:
-        return Errno::NETUNREACH;
-    case WSAEMSGSIZE:
-        return Errno::MSGSIZE;
-    case WSAETIMEDOUT:
-        return Errno::TIMEDOUT;
-    case WSAEINPROGRESS:
-        return Errno::INPROGRESS;
-    case WSAEISCONN:
-        return Errno::ISCONN;
-    case WSAEADDRINUSE:
-        return Errno::ADDRINUSE;
-    case WSAENOPROTOOPT:
-        return Errno::NOPROTOOPT;
-    case WSAEALREADY:
-        return Errno::ALREADY;
-    default:
-        UNIMPLEMENTED_MSG("Unimplemented errno={}", e);
-        return Errno::OTHER;
-    }
-}
-
-#else // ^^^ Windows vvv POSIX
 
 using SOCKET = int;
 using WSAPOLLFD = pollfd;
@@ -338,14 +200,8 @@ Errno TranslateNativeError(int e, CallType call_type = CallType::Other) {
     }
 }
 
-#endif
-
 Errno GetAndLogLastError(CallType call_type = CallType::Other) {
-#ifdef _WIN32
-    int e = WSAGetLastError();
-#else
     int e = errno;
-#endif
     const Errno err = TranslateNativeError(e, call_type);
     if (err == Errno::AGAIN || err == Errno::TIMEDOUT || err == Errno::INPROGRESS) {
         // These happen during normal operation, so only log them at debug level.
@@ -595,36 +451,6 @@ int TranslateTypeToNative(Type type) {
     /*NETWORK_PROTOCOL_TRANSLATE_ELEM(COMP)*/ \
     NETWORK_PROTOCOL_TRANSLATE_ELEM(SCTP) \
     NETWORK_PROTOCOL_TRANSLATE_ELEM(UDPLITE)
-#elif defined(_WIN32)
-#define NETWORK_PROTOCOL_TRANSLATE_LIST \
-    /*NETWORK_PROTOCOL_TRANSLATE_ELEM(HOPOPTS)*/ \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(ICMP) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(IGMP) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(GGP) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(IPV4) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(ST) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(TCP) \
-    /*NETWORK_PROTOCOL_TRANSLATE_ELEM(CBT)*/ \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(EGP) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(IGP) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(PUP) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(UDP) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(IDP) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(RDP) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(IPV6) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(ROUTING) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(FRAGMENT) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(ESP) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(AH) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(ICMPV6) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(NONE) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(DSTOPTS) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(ND) \
-    /*NETWORK_PROTOCOL_TRANSLATE_ELEM(ICLFXBM)*/ \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(PIM) \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(PGM) \
-    /*NETWORK_PROTOCOL_TRANSLATE_ELEM(L2TP)*/ \
-    NETWORK_PROTOCOL_TRANSLATE_ELEM(SCTP)
 #else
 #define NETWORK_PROTOCOL_TRANSLATE_LIST \
     NETWORK_PROTOCOL_TRANSLATE_ELEM(TCP) \
@@ -680,21 +506,6 @@ short TranslatePollEvents(PollEvents events) {
     translate(PollEvents::RdNorm, POLLRDNORM);
     translate(PollEvents::RdBand, POLLRDBAND);
     translate(PollEvents::WrBand, POLLWRBAND);
-
-#ifdef _WIN32
-    // WSAPoll rejects POLLPRI and reports out-of-band data as POLLRDBAND instead; Poll maps it back.
-    if ((result & POLLPRI) != 0) {
-        result = static_cast<short>((result & ~POLLPRI) | POLLRDBAND);
-    }
-    short allowed_events = POLLRDBAND | POLLRDNORM | POLLWRNORM;
-    // Unlike poll on other OSes, WSAPoll will complain if any other flags are set on input.
-    if (result & ~allowed_events) {
-        LOG_DEBUG(Network,
-                  "Removing WSAPoll input events {:#x} because Windows doesn't support them",
-                  result & ~allowed_events);
-    }
-    result &= allowed_events;
-#endif
 
     UNIMPLEMENTED_IF_MSG((u16)events != 0, "Unhandled guest events={:#x}", (u16)events);
 
@@ -1071,20 +882,6 @@ std::pair<s32, Errno> Poll(std::vector<PollFD>& pollfds, s32 timeout) {
 
     for (size_t i = 0; i < num; ++i) {
         pollfds[i].revents = TranslatePollRevents(host_pollfds[i].revents);
-#ifdef _WIN32
-        // POLLIN is POLLRDNORM | POLLRDBAND on Windows, which the translation above takes as In
-        // alone; normal and out-of-band data stay reported as RdNorm and RdBand too.
-        if ((host_pollfds[i].revents & POLLRDNORM) != 0) {
-            pollfds[i].revents |= PollEvents::RdNorm;
-        }
-        if ((host_pollfds[i].revents & POLLRDBAND) != 0) {
-            pollfds[i].revents |= PollEvents::RdBand;
-            // Out-of-band data asked for as Pri comes back as POLLRDBAND.
-            if (True(pollfds[i].events & PollEvents::Pri)) {
-                pollfds[i].revents |= PollEvents::Pri;
-            }
-        }
-#endif
     }
 
     if (result > 0) {
@@ -1222,13 +1019,6 @@ Errno Socket::Connect(SockAddrIn addr_in, int flags) {
         if (connect(fd, &host_addr_in, sizeof(host_addr_in)) != SOCKET_ERROR) {
             return Errno::SUCCESS;
         }
-#ifdef _WIN32
-        // Winsock reports a nonblocking connection in progress as WSAEWOULDBLOCK, where BSD
-        // sockets, the console's among them, report EINPROGRESS.
-        if (WSAGetLastError() == WSAEWOULDBLOCK) {
-            return Errno::INPROGRESS;
-        }
-#endif
         return GetAndLogLastError();
     };
 
@@ -1306,25 +1096,7 @@ Errno Socket::Shutdown(ShutdownHow how) {
 
 template <typename Operation>
 std::pair<s32, Errno> Socket::Transfer(int flags, Operation operation) {
-#ifdef _WIN32
-    if ((flags & FLAG_MSG_DONTWAIT) != 0) {
-        if (const Errno begin_errno = BeginDontWait(); begin_errno != Errno::SUCCESS) {
-            return {-1, begin_errno};
-        }
-        const std::pair<s32, Errno> result = operation(0);
-        EndDontWait();
-        return result;
-    }
-    while (true) {
-        const u64 epoch = dont_wait_epoch;
-        const std::pair<s32, Errno> result = operation(0);
-        if (result.second != Errno::AGAIN || is_non_blocking || !WaitOutDontWait(epoch)) {
-            return result;
-        }
-    }
-#else
     return operation((flags & FLAG_MSG_DONTWAIT) != 0 ? MSG_DONTWAIT : 0);
-#endif
 }
 
 Errno Socket::BeginDontWait() {
@@ -1351,19 +1123,6 @@ void Socket::EndDontWait() {
     ++dont_wait_epoch;
     dont_wait_ended.notify_all();
 }
-
-#ifdef _WIN32
-bool Socket::WaitOutDontWait(u64 epoch) {
-    std::unique_lock lock{mode_mutex};
-    // Unless calls given FLAG_MSG_DONTWAIT made the host socket nonblocking while the call ran,
-    // its EAGAIN is its own, as it is once the socket is nonblocking.
-    if (is_non_blocking || (epoch % 2 == 0 && dont_wait_epoch == epoch)) {
-        return false;
-    }
-    dont_wait_ended.wait(lock, [this] { return dont_wait_epoch % 2 == 0 || is_non_blocking; });
-    return !is_non_blocking;
-}
-#endif
 
 std::pair<s32, Errno> Socket::Recv(int flags, std::span<u8> message) {
     ASSERT((flags & ~FLAG_MSG_DONTWAIT) == 0);
@@ -1414,23 +1173,6 @@ std::pair<s32, Errno> Socket::RecvMsg(int flags, std::span<u8> message, SockAddr
     return Transfer(flags, [&](int host_flags) -> std::pair<s32, Errno> {
         const int native_flags = peek_flags | host_flags;
         sockaddr_in addr_in{};
-#ifdef _WIN32
-        // A datagram that does not fit fills message with its start and fails with WSAEMSGSIZE,
-        // which recvmsg reports as a successful receive with MSG_TRUNC.
-        socklen_t addrlen = sizeof(addr_in);
-        const auto result =
-            recvfrom(fd, reinterpret_cast<char*>(message.data()), static_cast<int>(message.size()),
-                     native_flags, addr ? reinterpret_cast<sockaddr*>(&addr_in) : nullptr,
-                     addr ? &addrlen : nullptr);
-        s32 received = static_cast<s32>(result);
-        if (result == SOCKET_ERROR) {
-            if (WSAGetLastError() != WSAEMSGSIZE) {
-                return {-1, GetAndLogLastError()};
-            }
-            received = static_cast<s32>(message.size());
-            msg_flags |= FLAG_MSG_TRUNC;
-        }
-#else
         iovec iov{};
         iov.iov_base = message.data();
         iov.iov_len = message.size();
@@ -1448,7 +1190,6 @@ std::pair<s32, Errno> Socket::RecvMsg(int flags, std::span<u8> message, SockAddr
         if ((header.msg_flags & MSG_TRUNC) != 0) {
             msg_flags |= FLAG_MSG_TRUNC;
         }
-#endif
         if (addr) {
             *addr = TranslateToSockAddrIn(addr_in, addrlen);
         }
@@ -1506,14 +1247,12 @@ std::pair<s32, Errno> Socket::SendTo(u32 flags, std::span<const u8> message,
 }
 
 Errno Socket::Close() {
-#ifndef _WIN32
     // close() only drops this descriptor, so a receive, send, accept or connect blocked on the
     // socket in another thread would go on waiting; shutdown() ends those calls first. Winsock's
     // closesocket ends them by itself. An unconnected socket fails the shutdown, which is fine.
     if (fd != INVALID_SOCKET) {
         (void)shutdown(fd, SHUT_RDWR);
     }
-#endif
     [[maybe_unused]] const int result = closesocket(fd);
     if (result != 0) {
         LOG_WARNING(Network, "closesocket failed, socket may already be closed");

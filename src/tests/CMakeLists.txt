@@ -13,11 +13,9 @@ add_executable(tests
     common/fibers.cpp
     common/game_presets.cpp
     common/host_memory.cpp
-    common/host_memory_fallback.cpp
     common/net.cpp
     common/page_table.cpp
     common/param_package.cpp
-    common/path_defaults.cpp
     common/range_map.cpp
     common/ring_buffer.cpp
     common/scratch_buffer.cpp
@@ -128,10 +126,6 @@ endif()
 
 create_target_directory_groups(tests)
 
-if (WIN32)
-    target_sources(tests PRIVATE common/host_memory_commit.cpp)
-endif()
-
 target_link_libraries(tests PRIVATE common core input_common video_core)
 target_link_libraries(tests PRIVATE ${PLATFORM_LIBRARIES} Catch2::Catch2WithMain Threads::Threads)
 if (TARGET dynarmic)
@@ -141,10 +135,8 @@ endif()
 add_test(NAME tests COMMAND tests)
 
 # needed for vma
-if (NOT MSVC)
-    target_compile_options(tests PRIVATE
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-conversion>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-unused-variable>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-unused-parameter>
-        $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-missing-field-initializers>)
-endif()
+target_compile_options(tests PRIVATE
+    $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-conversion>
+    $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-unused-variable>
+    $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-unused-parameter>
+    $<$<COMPILE_LANGUAGE:C,CXX>:-Wno-missing-field-initializers>)
