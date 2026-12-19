@@ -3,6 +3,7 @@
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cstring>
 #include <optional>
 #include <set>
@@ -13,6 +14,11 @@
 #include "video_core/host1x/ffmpeg.h"
 #include "video_core/host1x/h264_packet.h"
 #include "video_core/host1x/nx2_video_decoder.h"
+
+#ifdef __ANDROID__
+#include <media/NdkMediaCodec.h>
+#include <media/NdkMediaFormat.h>
+#endif
 
 extern "C" {
 #if defined(__GNUC__) || defined(__clang__)
@@ -47,6 +53,285 @@ std::optional<NvdecCommon::VideoCodec> CodecFromMime(std::string_view mime) {
     }
     return std::nullopt;
 }
+
+#ifdef __ANDROID__
+
+// The host's own decoder through MediaCodec, for codecs the bundled FFmpeg lacks (AV1: Switch 2
+// movies are AV1 WebM). Pictures come out as NV12 FFmpeg frames, so rendering is unchanged.
+class HostMediaDecoder {
+public:
+    explicit HostMediaDecoder(const char* mime) {
+        codec = AMediaCodec_createDecoderByType(mime);
+        if (codec == nullptr) {
+            LOG_ERROR(HW_GPU, "nx2 video: the host has no {} decoder", mime);
+            return;
+        }
+        AMediaFormat* format = AMediaFormat_new();
+        AMediaFormat_setString(format, AMEDIAFORMAT_KEY_MIME, mime);
+        // The stream's sequence header sets the real size; the decoder adapts to it.
+        AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_WIDTH, 1920);
+        AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_HEIGHT, 1080);
+        AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_COLOR_FORMAT, ColorFormatYuv420Flexible);
+        AMediaFormat_setInt32(format, AMEDIAFORMAT_KEY_MAX_INPUT_SIZE, 4 << 20);
+        const media_status_t configured = AMediaCodec_configure(codec, format, nullptr, nullptr, 0);
+        AMediaFormat_delete(format);
+        if (configured != AMEDIA_OK || AMediaCodec_start(codec) != AMEDIA_OK) {
+            LOG_ERROR(HW_GPU, "nx2 video: the host {} decoder failed to start ({})", mime,
+                      static_cast<int>(configured));
+            AMediaCodec_delete(codec);
+            codec = nullptr;
+            return;
+        }
+        char* name{};
+        if (AMediaCodec_getName(codec, &name) == AMEDIA_OK) {
+            LOG_INFO(HW_GPU, "nx2 video: {} decoded by the host's {}", mime, name);
+            AMediaCodec_releaseName(codec, name);
+        }
+    }
+
+    ~HostMediaDecoder() {
+        if (codec != nullptr) {
+            AMediaCodec_stop(codec);
+            AMediaCodec_delete(codec);
+        }
+    }
+
+    bool IsOpen() const {
+        return codec != nullptr;
+    }
+
+    void Decode(std::span<const u8> data, u64 pts, std::vector<Nx2Picture>& pictures) {
+        if (!Queue(data, pts, 0, pictures)) {
+            return;
+        }
+        ++in_flight;
+        Receive(pictures, 0);
+        // The service decodes only when an input arrives: don't let the host's latency hold back
+        // more than a couple of pictures, or a client that waits for one before sending more stops.
+        if (in_flight > 2) {
+            Receive(pictures, 20'000);
+        }
+    }
+
+    void Drain(std::vector<Nx2Picture>& pictures) {
+        if (Queue({}, 0, AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM, pictures)) {
+            const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds{1};
+            while (!Receive(pictures, 10'000) && std::chrono::steady_clock::now() < deadline) {
+            }
+        }
+        Reset();
+    }
+
+    void Reset() {
+        if (codec != nullptr) {
+            AMediaCodec_flush(codec);
+        }
+        in_flight = 0;
+    }
+
+private:
+    static constexpr s32 ColorFormatYuv420Planar = 19;
+    static constexpr s32 ColorFormatYuv420SemiPlanar = 21;
+    static constexpr s32 ColorFormatYuv420Flexible = 0x7F420888;
+
+    // android::MediaImage2, the layout Codec2 attaches to each output buffer as "image-data".
+    struct MediaImage2 {
+        struct Plane {
+            u32 offset;
+            s32 col_inc;
+            s32 row_inc;
+            u32 horiz_subsampling;
+            u32 vert_subsampling;
+        };
+        u32 type;
+        u32 num_planes;
+        u32 width;
+        u32 height;
+        u32 bit_depth;
+        u32 bit_depth_allocated;
+        std::array<Plane, 4> planes;
+    };
+
+    bool Queue(std::span<const u8> data, u64 pts, u32 flags, std::vector<Nx2Picture>& pictures) {
+        if (codec == nullptr) {
+            return false;
+        }
+        ssize_t index = -1;
+        for (int attempt = 0; attempt < 50 && index < 0; ++attempt) {
+            index = AMediaCodec_dequeueInputBuffer(codec, 10'000);
+            if (index < 0) {
+                // Full: outputs must be taken for inputs to free up.
+                Receive(pictures, 0);
+            }
+        }
+        if (index < 0) {
+            LOG_WARNING(HW_GPU, "nx2 video: the host decoder took no input for 500 ms");
+            return false;
+        }
+        size_t capacity{};
+        u8* buffer = AMediaCodec_getInputBuffer(codec, static_cast<size_t>(index), &capacity);
+        size_t size = data.size();
+        if (buffer == nullptr || size > capacity) {
+            LOG_ERROR(HW_GPU, "nx2 video: {}-byte frame does not fit the host's {}-byte buffer",
+                      size, capacity);
+            size = 0;
+        } else if (size != 0) {
+            std::memcpy(buffer, data.data(), size);
+        }
+        AMediaCodec_queueInputBuffer(codec, static_cast<size_t>(index), 0, size, pts, flags);
+        return true;
+    }
+
+    /// Takes the decoded pictures; true once the end of stream came out.
+    bool Receive(std::vector<Nx2Picture>& pictures, s64 timeout_us) {
+        while (true) {
+            AMediaCodecBufferInfo info{};
+            const ssize_t index = AMediaCodec_dequeueOutputBuffer(codec, &info, timeout_us);
+            if (index == AMEDIACODEC_INFO_OUTPUT_FORMAT_CHANGED ||
+                index == AMEDIACODEC_INFO_OUTPUT_BUFFERS_CHANGED) {
+                continue;
+            }
+            if (index < 0) {
+                return false;
+            }
+            timeout_us = 0;
+            if (info.size > 0) {
+                in_flight = std::max(in_flight - 1, 0);
+                size_t capacity{};
+                const u8* buffer =
+                    AMediaCodec_getOutputBuffer(codec, static_cast<size_t>(index), &capacity);
+                AMediaFormat* format = AMediaCodec_getBufferFormat(codec, static_cast<size_t>(index));
+                if (format == nullptr) {
+                    format = AMediaCodec_getOutputFormat(codec);
+                }
+                if (buffer != nullptr && format != nullptr) {
+                    Convert(buffer + info.offset, capacity - info.offset, format,
+                            static_cast<u64>(info.presentationTimeUs), pictures);
+                }
+                if (format != nullptr) {
+                    AMediaFormat_delete(format);
+                }
+            }
+            AMediaCodec_releaseOutputBuffer(codec, static_cast<size_t>(index), false);
+            if (info.flags & AMEDIACODEC_BUFFER_FLAG_END_OF_STREAM) {
+                return true;
+            }
+        }
+    }
+
+    void Convert(const u8* data, size_t size, AMediaFormat* format, u64 pts,
+                 std::vector<Nx2Picture>& pictures) {
+        s32 width{}, height{};
+        AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_WIDTH, &width);
+        AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_HEIGHT, &height);
+        s32 left{}, top{}, right{}, bottom{};
+        if (AMediaFormat_getRect(format, AMEDIAFORMAT_KEY_DISPLAY_CROP, &left, &top, &right,
+                                 &bottom)) {
+            width = right - left + 1;
+            height = bottom - top + 1;
+        }
+
+        MediaImage2 image{};
+        void* image_data{};
+        size_t image_size{};
+        if (AMediaFormat_getBuffer(format, "image-data", &image_data, &image_size) &&
+            image_size >= sizeof(MediaImage2)) {
+            std::memcpy(&image, image_data, sizeof(image));
+        } else {
+            // No layout attached: the classic YUV420 formats, with stride and slice height.
+            s32 color{}, stride{}, slice{};
+            AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_COLOR_FORMAT, &color);
+            AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_STRIDE, &stride);
+            AMediaFormat_getInt32(format, AMEDIAFORMAT_KEY_SLICE_HEIGHT, &slice);
+            stride = stride > 0 ? stride : width + left;
+            slice = slice > 0 ? slice : height + top;
+            image.type = 1;
+            image.num_planes = 3;
+            image.bit_depth = 8;
+            image.planes[0] = {0, 1, stride, 1, 1};
+            const u32 chroma = static_cast<u32>(stride * slice);
+            if (color == ColorFormatYuv420Planar) {
+                image.planes[1] = {chroma, 1, stride / 2, 2, 2};
+                image.planes[2] = {chroma + static_cast<u32>(stride / 2 * ((slice + 1) / 2)), 1,
+                                   stride / 2, 2, 2};
+            } else {
+                image.planes[1] = {chroma, 2, stride, 2, 2};
+                image.planes[2] = {chroma + 1, 2, stride, 2, 2};
+            }
+        }
+        if (width <= 0 || height <= 0 || image.type != 1 || image.num_planes < 3 ||
+            image.bit_depth != 8) {
+            if (!warned_layout) {
+                warned_layout = true;
+                LOG_ERROR(HW_GPU, "nx2 video: unsupported host picture {}x{} type {} depth {}",
+                          width, height, image.type, image.bit_depth);
+            }
+            return;
+        }
+        const auto& y = image.planes[0];
+        const auto& u = image.planes[1];
+        const auto& v = image.planes[2];
+        const auto end = [&](const MediaImage2::Plane& p, s32 rows, s32 cols) {
+            return p.offset + static_cast<s64>(rows - 1) * p.row_inc +
+                   static_cast<s64>(cols - 1) * p.col_inc + 1;
+        };
+        const s32 chroma_w = (width + 1) / 2;
+        const s32 chroma_h = (height + 1) / 2;
+        const s32 cl = left / 2, ct = top / 2;
+        if (static_cast<size_t>(end(y, top + height, left + width)) > size ||
+            static_cast<size_t>(end(u, ct + chroma_h, cl + chroma_w)) > size ||
+            static_cast<size_t>(end(v, ct + chroma_h, cl + chroma_w)) > size) {
+            LOG_ERROR(HW_GPU, "nx2 video: host picture layout overruns its {}-byte buffer", size);
+            return;
+        }
+
+        auto frame = std::make_shared<FFmpeg::Frame>();
+        AVFrame* f = frame->GetFrame();
+        f->format = AV_PIX_FMT_NV12;
+        f->width = width;
+        f->height = height;
+        if (av_frame_get_buffer(f, 0) < 0) {
+            return;
+        }
+        for (s32 row = 0; row < height; ++row) {
+            const u8* src = data + y.offset + static_cast<s64>(top + row) * y.row_inc +
+                            static_cast<s64>(left) * y.col_inc;
+            u8* dst = f->data[0] + static_cast<s64>(row) * f->linesize[0];
+            if (y.col_inc == 1) {
+                std::memcpy(dst, src, static_cast<size_t>(width));
+            } else {
+                for (s32 x = 0; x < width; ++x) {
+                    dst[x] = src[static_cast<s64>(x) * y.col_inc];
+                }
+            }
+        }
+        const bool interleaved = u.col_inc == 2 && v.col_inc == 2 && v.offset == u.offset + 1 &&
+                                 u.row_inc == v.row_inc;
+        for (s32 row = 0; row < chroma_h; ++row) {
+            const u8* su = data + u.offset + static_cast<s64>(ct + row) * u.row_inc +
+                           static_cast<s64>(cl) * u.col_inc;
+            const u8* sv = data + v.offset + static_cast<s64>(ct + row) * v.row_inc +
+                           static_cast<s64>(cl) * v.col_inc;
+            u8* dst = f->data[1] + static_cast<s64>(row) * f->linesize[1];
+            if (interleaved) {
+                std::memcpy(dst, su, static_cast<size_t>(chroma_w) * 2);
+            } else {
+                for (s32 x = 0; x < chroma_w; ++x) {
+                    dst[2 * x] = su[static_cast<s64>(x) * u.col_inc];
+                    dst[2 * x + 1] = sv[static_cast<s64>(x) * v.col_inc];
+                }
+            }
+        }
+        pictures.push_back({static_cast<u32>(width), static_cast<u32>(height), pts,
+                            std::move(frame)});
+    }
+
+    AMediaCodec* codec{};
+    s32 in_flight{};
+    bool warned_layout{};
+};
+
+#endif
 
 } // namespace
 
@@ -151,6 +436,9 @@ struct Nx2VideoDecoder::Impl {
     /// lose theirs and take the earliest one instead.
     std::multiset<u64> pending_pts;
     std::vector<u8> packet; ///< FFmpeg reads up to AV_INPUT_BUFFER_PADDING_SIZE past the data
+#ifdef __ANDROID__
+    std::optional<HostMediaDecoder> host;
+#endif
 
     ~Impl() {
         sws_freeContext(scaler);
@@ -188,6 +476,13 @@ Nx2VideoDecoder::Nx2VideoDecoder(std::span<const u8> configuration)
         return;
     }
     impl->codec = parsed->codec;
+#ifdef __ANDROID__
+    if (parsed->codec == NvdecCommon::VideoCodec::AV1) {
+        impl->host.emplace("video/av01");
+        impl->open = impl->host->IsOpen();
+        return;
+    }
+#endif
     impl->decoder.emplace(parsed->codec);
     if (impl->decoder->GetCodec() == nullptr) {
         LOG_ERROR(HW_GPU, "nx2 video: FFmpeg has no decoder for codec {}",
@@ -226,6 +521,12 @@ void Nx2VideoDecoder::Decode(std::span<const u8> data, u64 pts, std::vector<Nx2P
     if (!impl->open || data.empty()) {
         return;
     }
+#ifdef __ANDROID__
+    if (impl->host) {
+        impl->host->Decode(data, pts, pictures);
+        return;
+    }
+#endif
     impl->packet.assign(data.size() + AV_INPUT_BUFFER_PADDING_SIZE, 0);
     std::memcpy(impl->packet.data(), data.data(), data.size());
 
@@ -249,12 +550,24 @@ void Nx2VideoDecoder::Drain(std::vector<Nx2Picture>& pictures) {
     if (!impl->open) {
         return;
     }
+#ifdef __ANDROID__
+    if (impl->host) {
+        impl->host->Drain(pictures);
+        return;
+    }
+#endif
     avcodec_send_packet(impl->context->GetCodecContext(), nullptr);
     impl->Receive(pictures);
     Reset();
 }
 
 void Nx2VideoDecoder::Reset() {
+#ifdef __ANDROID__
+    if (impl->host) {
+        impl->host->Reset();
+        return;
+    }
+#endif
     if (impl->open) {
         avcodec_flush_buffers(impl->context->GetCodecContext());
     }
