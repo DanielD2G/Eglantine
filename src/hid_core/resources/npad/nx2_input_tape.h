@@ -11,9 +11,12 @@
 #include <map>
 #include <mutex>
 #include <optional>
+#include <string>
 #include <vector>
 
 #include "common/common_types.h"
+#include "common/fs/fs.h"
+#include "common/fs/path_util.h"
 #include "common/logging.h"
 #include "core/core.h"
 #include "hid_core/frontend/emulated_controller.h"
@@ -25,6 +28,15 @@ namespace Service::HID {
 //
 //   EDEN_NX2_INPUT_RECORD=<file>  writes each change of a controller's buttons or sticks
 //   EDEN_NX2_INPUT_REPLAY=<file>  feeds a recording to the game in place of the real input
+//
+// Where environment variables can't be set (Android apps), the same files work from the log
+// folder: nx2_input_replay.txt is replayed if present, and an nx2_input_record file (any content)
+// turns recording on into nx2_input_record.txt. Both are read once, at the first input sample.
+//
+// Live mode, for driving a game from a script (adb): if a file named nx2_input_live exists in the
+// log folder at the first sample, it is re-read every 30 ms and its one line
+// "<buttons hex> <left x> <left y> <right x> <right y>" is merged into every connected controller
+// (buttons OR-ed in, a non-zero stick replaces the real one).
 //
 // A line is "<ms> <npad id> <buttons hex> <left x> <left y> <right x> <right y>", ms counted from
 // the first present, so a replay lines up with the recording however long the boot took. Taken
@@ -46,9 +58,26 @@ private:
     };
 
     Nx2InputTape() {
-        if (const char* path = std::getenv("EDEN_NX2_INPUT_REPLAY")) {
+        const auto log_dir = Common::FS::GetEdenPath(Common::FS::EdenPath::LogDir);
+        const auto replay_file = Common::FS::PathToUTF8String(log_dir / "nx2_input_replay.txt");
+        const auto record_flag = Common::FS::PathToUTF8String(log_dir / "nx2_input_record");
+        const auto record_file = Common::FS::PathToUTF8String(log_dir / "nx2_input_record.txt");
+        const char* replay_path = std::getenv("EDEN_NX2_INPUT_REPLAY");
+        const char* record_path = std::getenv("EDEN_NX2_INPUT_RECORD");
+        if (replay_path == nullptr && Common::FS::Exists(replay_file)) {
+            replay_path = replay_file.c_str();
+        }
+        if (record_path == nullptr && Common::FS::Exists(record_flag)) {
+            record_path = record_file.c_str();
+        }
+        const auto live_file = log_dir / "nx2_input_live";
+        if (Common::FS::Exists(live_file)) {
+            live_path = Common::FS::PathToUTF8String(live_file);
+            LOG_INFO(Service_HID, "Input tape: live input from {}", live_path);
+        }
+        if (const char* path = replay_path) {
             Load(path);
-        } else if (const char* record_path = std::getenv("EDEN_NX2_INPUT_RECORD")) {
+        } else if (record_path != nullptr) {
             record = std::fopen(record_path, "w");
             if (record == nullptr) {
                 LOG_ERROR(Service_HID, "Input tape: can't write {}", record_path);
@@ -107,11 +136,40 @@ private:
             .count();
     }
 
+    void ApplyLive(Core::HID::NpadButtonState& buttons, Core::HID::AnalogSticks& sticks) {
+        const auto now = std::chrono::steady_clock::now();
+        if (now - live_read_at >= std::chrono::milliseconds{30}) {
+            live_read_at = now;
+            if (std::FILE* file = std::fopen(live_path.c_str(), "r")) {
+                unsigned long long button_bits{};
+                int lx{}, ly{}, rx{}, ry{};
+                if (std::fscanf(file, "%llx %d %d %d %d", &button_bits, &lx, &ly, &rx, &ry) >= 1) {
+                    live = {0, button_bits, lx, ly, rx, ry};
+                }
+                std::fclose(file);
+            }
+        }
+        buttons.raw = static_cast<Core::HID::NpadButton>(static_cast<u64>(buttons.raw) |
+                                                         live.buttons);
+        if (live.lx != 0 || live.ly != 0) {
+            sticks.left = {live.lx, live.ly};
+        }
+        if (live.rx != 0 || live.ry != 0) {
+            sticks.right = {live.rx, live.ry};
+        }
+    }
+
     void Apply(u32 npad_id, Core::HID::NpadButtonState& buttons, Core::HID::AnalogSticks& sticks) {
-        if (record == nullptr && !replaying) {
+        if (record == nullptr && !replaying && live_path.empty()) {
             return;
         }
         std::scoped_lock lock{mutex};
+        if (!live_path.empty()) {
+            ApplyLive(buttons, sticks);
+            if (record == nullptr && !replaying) {
+                return;
+            }
+        }
         const auto now = Now();
         if (replaying) {
             Entry state{};
@@ -156,6 +214,9 @@ private:
     bool replaying{};
     bool finished{};
     std::optional<std::chrono::steady_clock::time_point> anchor;
+    std::string live_path;
+    Entry live{};
+    std::chrono::steady_clock::time_point live_read_at{};
 };
 
 } // namespace Service::HID

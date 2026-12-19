@@ -295,6 +295,12 @@ Core::SystemResultStatus EmulationSession::InitializeEmulation(const std::string
     m_software_keyboard = android_keyboard.get();
     m_system.SetShuttingDown(false);
     m_system.ApplySettings();
+    {
+        // Logging starts before the config is read, so it still has the default filter.
+        Common::Log::Filter filter;
+        filter.ParseFilterString(Settings::values.log_filter.GetValue());
+        Common::Log::SetGlobalFilter(filter);
+    }
     Settings::LogSettings();
     m_system.HIDCore().ReloadInputDevices();
     m_system.SetFrontendAppletSet({
